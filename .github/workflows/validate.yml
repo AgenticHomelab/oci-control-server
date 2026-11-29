@@ -52,6 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/public-venv/bin/ansible-lint"
+          # Covers every playbook entrypoint, including talos-secrets-bootstrap.yml.
           for play in *.yml; do
             "$RUNNER_TEMP/public-venv/bin/ansible-playbook" -i localhost, "$play" --syntax-check
           done
