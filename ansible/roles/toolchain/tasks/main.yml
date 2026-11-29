@@ -43,12 +43,18 @@
     state: directory
     mode: "0755"
 
+- name: Check whether Flux CLI is already installed
+  ansible.builtin.stat:
+    path: "/opt/flux/{{ flux_version }}/flux"
+  register: flux_cli_binary
+
 - name: Download Flux CLI
   ansible.builtin.get_url:
     url: "https://github.com/fluxcd/flux2/releases/download/v{{ flux_version }}/flux_{{ flux_version }}_linux_arm64.tar.gz"
     checksum: "sha256:https://github.com/fluxcd/flux2/releases/download/v{{ flux_version }}/flux_{{ flux_version }}_checksums.txt"
     dest: "/tmp/flux_{{ flux_version }}_linux_arm64.tar.gz"
     mode: "0644"
+  when: not flux_cli_binary.stat.exists
 
 - name: Extract Flux CLI
   ansible.builtin.unarchive:
@@ -77,12 +83,18 @@
     state: directory
     mode: "0755"
 
+- name: Check whether Helm CLI is already installed
+  ansible.builtin.stat:
+    path: "/opt/helm/{{ helm_version }}/linux-arm64/helm"
+  register: helm_cli_binary
+
 - name: Download Helm
   ansible.builtin.get_url:
     url: "https://get.helm.sh/helm-v{{ helm_version }}-linux-arm64.tar.gz"
     checksum: "sha256:https://get.helm.sh/helm-v{{ helm_version }}-linux-arm64.tar.gz.sha256sum"
     dest: "/tmp/helm-v{{ helm_version }}-linux-arm64.tar.gz"
     mode: "0644"
+  when: not helm_cli_binary.stat.exists
 
 - name: Extract Helm
   ansible.builtin.unarchive:

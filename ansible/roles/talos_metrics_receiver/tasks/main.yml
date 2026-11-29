@@ -124,7 +124,11 @@
       - >-
         receiver_nginx.stdout | regex_replace(
         '(?ms)^# configuration file /etc/nginx/sites-enabled/zz-talos-metrics-receiver.conf:.*?(?=^# configuration file |\Z)', '')
-        is not search('(?m)^\s*server_name\s+[^;]*(' ~ (talos_metrics_receiver_hostname | regex_escape) ~ '|' ~ (talos_metrics_receiver_tailnet_hostname | regex_escape) ~ ')')
+        is not search(
+          '(?m)^\s*server_name\s+[^;]*('
+          ~ (talos_metrics_receiver_hostname | regex_escape) ~ '|'
+          ~ (talos_metrics_receiver_tailnet_hostname | regex_escape) ~ ')'
+        )
       - receiver_nginx.stdout is not search('(?m)^\s*listen\s+(0\.0\.0\.0:443|443|\[::\]:443)\b')
     fail_msg: Review conflicting names, wildcard HTTPS listeners or nonstandard Nginx includes before deployment.
   no_log: true

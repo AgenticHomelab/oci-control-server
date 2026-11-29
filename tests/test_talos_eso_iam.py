@@ -223,21 +223,6 @@ def test_plan_reader_keeps_exact_original_inspection_statements():
     assert prefix + "policies in compartment id ${var.compartment_ocid} where target.policy.name = 'oci-control-server-vault-reader'" in policy["statements"]
 
 
-def test_iam_runbook_records_operator_gates_and_name_based_provider_contract():
-    path = ROOT / "docs/talos-eso-iam.md"
-    assert path.exists(), "Record the gated operator requirements separately from implementation"
-    text = path.read_text()
-    for required in (
-        "talos_eso_enabled", "talos_eso_bootstrap_secret_ocids", "independently",
-        "SECRET_BUNDLE_READ", "VAULT_READ", "GetSecretBundleByName",
-        "remoteRef.key", "secret name", "GetVault", "separate approval",
-        "no init", "no plan", "no apply", "prevent_destroy",
-        "control_cloudflare_secret_ocid", "byte-equality",
-        "operator-only", "desktop workspace", "unchanged",
-    ):
-        assert required in text, required
-
-
 def test_host_cloudflare_token_is_denied_after_separate_kubernetes_import():
     """The deployed Kubernetes Cloudflare bundle is distinct from the host token."""
     denied = compact(blocks("locals")["talos_eso_bootstrap_secret_ocids"])

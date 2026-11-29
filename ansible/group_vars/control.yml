@@ -123,4 +123,5 @@ control_health_failure_units:
   - tailscaled.service
   - omni-backup.service
   - omni-offsite-backup.service
+  - grafana-offsite-backup.service
   - certbot.service

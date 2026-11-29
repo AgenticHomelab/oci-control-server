@@ -27,10 +27,10 @@
         }
       ],
       "git_blob_prefix_segments": [
-        "adab",
-        "23f5",
-        "d942",
-        "d59f"
+        "f58b",
+        "dae1",
+        "2595",
+        "dd18"
       ]
     },
     "ansible/roles/edge/defaults/main.yml": {
@@ -217,10 +217,10 @@
         }
       ],
       "git_blob_prefix_segments": [
-        "d5e0",
-        "fef5",
-        "657c",
-        "584b"
+        "4aec",
+        "72ba",
+        "2e39",
+        "6e8f"
       ]
     },
     "ansible/roles/omni/templates/dex.yaml.j2": {
@@ -321,10 +321,10 @@
         }
       ],
       "git_blob_prefix_segments": [
-        "e0f6",
-        "d8a6",
-        "6375",
-        "6e61"
+        "b540",
+        "9613",
+        "23bd",
+        "3544"
       ]
     },
     "tests/test_talos_secrets_bootstrap.py": {

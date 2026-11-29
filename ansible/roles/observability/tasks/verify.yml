@@ -1,7 +1,18 @@
 ---
+- name: Check whether Grafana enforces the tailnet domain
+  ansible.builtin.stat:
+    path: /etc/systemd/system/grafana-server.service.d/50-tailnet-url.conf
+  register: grafana_tailnet_url_dropin
+
 - name: Check loopback readiness endpoints
   ansible.builtin.uri:
     url: "{{ item }}"
+    headers: >-
+      {{ {'Host': grafana_tailnet_hostname}
+         if (item is search(':3000/') and grafana_tailnet_url_dropin.stat.exists
+             and (grafana_tailnet_hostname | default('') | length > 0))
+         else omit }}
+    follow_redirects: none
     return_content: true
     timeout: 5
     use_proxy: false
@@ -18,6 +29,12 @@
 - name: Require unauthenticated Grafana API rejection
   ansible.builtin.uri:
     url: http://127.0.0.1:3000/api/search
+    headers: >-
+      {{ {'Host': grafana_tailnet_hostname}
+         if (grafana_tailnet_url_dropin.stat.exists
+             and (grafana_tailnet_hostname | default('') | length > 0))
+         else omit }}
+    follow_redirects: none
     status_code: 401
     timeout: 5
     use_proxy: false
