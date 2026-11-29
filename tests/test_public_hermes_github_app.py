@@ -41,6 +41,7 @@ def test_token_minter_uses_private_selectors_and_rejects_other_repositories():
     assert token.ORGANIZATION_INSTALLATION_ID == 789
     assert token.ORGANIZATION_REPOS == {"example/new": 222}
     assert token.KEY == SELECTORS["hermes_github_app_key_file"]
+    assert "workflows" not in token.PERMISSIONS
     assert "synthetic-key" in source
     with patch.object(token, "safe_key") as opening_key:
         for name in ("example/unauthorized", "example/legacy", "", None):

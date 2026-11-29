@@ -83,4 +83,3 @@
         or (hermes_matrix_adapter_result.changed | default(false))
         else 'started'
       }}
-

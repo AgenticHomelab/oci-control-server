@@ -1,4 +1,36 @@
 ---
+- name: Check for an existing off-host backup service
+  ansible.builtin.stat:
+    path: "{{ omni_offsite_backup_service_path | default('/etc/systemd/system/omni-offsite-backup.service') }}"
+  register: existing_omni_offsite_backup_service
+  when: not (omni_offsite_backup_enabled | bool)
+
+- name: Check for an existing off-host backup script
+  ansible.builtin.stat:
+    path: "{{ omni_offsite_backup_script_path | default('/usr/local/sbin/omni-offsite-backup') }}"
+  register: existing_omni_offsite_backup_script
+  when: not (omni_offsite_backup_enabled | bool)
+
+- name: Check for an existing off-host backup encryption recipient
+  ansible.builtin.stat:
+    path: "{{ omni_offsite_backup_recipient_path | default('/etc/oci-control-server/backup-age-recipient') }}"
+  register: existing_omni_offsite_backup_recipient
+  when: not (omni_offsite_backup_enabled | bool)
+
+- name: Require explicit approval before changing existing off-host backup configuration
+  ansible.builtin.assert:
+    that:
+      - >-
+        omni_offsite_backup_remove_approved | default(false) | bool or
+        not (existing_omni_offsite_backup_service.stat.exists or
+             existing_omni_offsite_backup_script.stat.exists or
+             existing_omni_offsite_backup_recipient.stat.exists)
+    fail_msg: >-
+      Existing off-host backup artifacts detected while off-host backups are disabled.
+      Refusing to change backup configuration. Set OMNI_OFFSITE_BACKUP_ENABLED=true
+      or pass -e omni_offsite_backup_remove_approved=true for an intentional teardown.
+  when: not (omni_offsite_backup_enabled | bool)
+
 - name: Read TrueNAS credentials only for an explicitly selected Garage destination
   ansible.builtin.import_tasks: truenas-vault.yml
   when:
@@ -184,19 +216,14 @@
   register: omni_offsite_backup_service
   when: omni_offsite_backup_enabled | bool
 
-- name: Check for disabled off-host backup service
-  ansible.builtin.stat:
-    path: /etc/systemd/system/omni-offsite-backup.service
-  register: disabled_omni_offsite_backup_service
-  when: not (omni_offsite_backup_enabled | bool)
-
 - name: Stop disabled off-host backup service
   ansible.builtin.systemd_service:
     name: omni-offsite-backup.service
     state: stopped
   when:
     - not (omni_offsite_backup_enabled | bool)
-    - disabled_omni_offsite_backup_service.stat.exists
+    - omni_offsite_backup_remove_approved | default(false) | bool
+    - existing_omni_offsite_backup_service.stat.exists
 
 - name: Remove disabled off-host backup files
   ansible.builtin.file:
@@ -207,7 +234,9 @@
     - /usr/local/sbin/omni-offsite-backup
     - /etc/oci-control-server/backup-age-recipient
   register: removed_omni_offsite_backup_files
-  when: not (omni_offsite_backup_enabled | bool)
+  when:
+    - not (omni_offsite_backup_enabled | bool)
+    - omni_offsite_backup_remove_approved | default(false) | bool
 
 - name: Install Omni backup timer
   ansible.builtin.template:

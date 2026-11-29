@@ -130,6 +130,10 @@ resource "oci_identity_dynamic_group" "control_vault" {
   description    = "Only control-01 may retrieve the designated secrets"
   matching_rule  = "instance.id = '${oci_core_instance.control.id}'"
   freeform_tags  = local.common_tags
+
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "oci_identity_policy" "control_vault" {
@@ -161,6 +165,10 @@ resource "oci_identity_policy" "control_vault" {
     ],
   )
   freeform_tags = local.common_tags
+
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 output "control_vault_metadata" {

@@ -10,6 +10,12 @@
           - omni_auth_vault_region is match('^[a-z]+-[a-z]+-[0-9]+$')
           - omni_auth_vault_version_number is integer
           - omni_auth_vault_version_number > 0
+          - omni_account_uuid | default('') | string | trim | length > 0
+          - omni_user_email | default('') | string | trim | length > 0
+          - omni_dex_admin_email | default('') | string | trim | length > 0
+          - omni_dex_admin_username | default('') | string | trim | length > 0
+          - omni_hostname | default('') | string | trim | length > 0
+          - omni_auth_bind_address | default('') | string | trim | length > 0
 
     - name: Install Omni Vault verification prerequisites
       ansible.builtin.apt:

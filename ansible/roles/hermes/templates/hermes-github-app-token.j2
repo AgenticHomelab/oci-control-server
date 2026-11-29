@@ -15,7 +15,7 @@ ORGANIZATION_INSTALLATION_ID = {{ hermes_github_app_organization_installation_id
 ORGANIZATION_REPOS = {{ hermes_github_app_organization_repositories | to_json }}
 PERMISSIONS = {"contents": "write", "pull_requests": "write",
                "issues": "write", "actions": "read", "checks": "read",
-               "statuses": "read", "workflows": "write"}
+               "statuses": "read"}
 KEY = {{ hermes_github_app_key_file | to_json }}
 
 
