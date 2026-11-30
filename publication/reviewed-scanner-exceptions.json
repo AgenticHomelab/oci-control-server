@@ -27,10 +27,10 @@
         }
       ],
       "git_blob_prefix_segments": [
-        "f58b",
-        "dae1",
-        "2595",
-        "dd18"
+        "f1be",
+        "2eb7",
+        "8610",
+        "4db6"
       ]
     },
     "ansible/roles/edge/defaults/main.yml": {
