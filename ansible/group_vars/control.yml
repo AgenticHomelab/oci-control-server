@@ -117,6 +117,9 @@ hermes_offsite_snapshot_local_retention: 3
 
 # Failure hooks record immediate local events; periodic probes cover hangs,
 # unavailable HTTP endpoints, stale backups, disk pressure and user services.
+# This host runs the separately managed Grafana backup timer and service.
+control_health_grafana_backup_expected: true
+
 control_health_failure_units:
   - nginx.service
   - docker.service

@@ -1,15 +1,26 @@
-"""Regression coverage for fail-closed Omni off-host backup preflight."""
+"""Regression coverage for backup preflight and host health monitoring."""
 
+import importlib.machinery
+import importlib.util
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import yaml
+from jinja2 import Environment
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def ansible_bool(value):
+    if isinstance(value, bool):
+        return value
+    return str(value).lower() in {"1", "true", "yes", "on"}
 
 
 class BackupPreflightTest(unittest.TestCase):
@@ -75,6 +86,89 @@ class BackupPreflightTest(unittest.TestCase):
                     self.assertNotIn("TASK [Install Omni backup script]", output)
                     self.assertNotIn("TASK [Install Omni backup service]", output)
                     fixture.unlink()
+
+
+class ControlHealthMonitoringTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        script = ROOT / "ansible/roles/monitoring/files/control-health"
+        loader = importlib.machinery.SourceFileLoader("control_health", str(script))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        if spec is None:
+            raise RuntimeError("could not load control-health")
+        cls.health = importlib.util.module_from_spec(spec)
+        loader.exec_module(cls.health)
+
+        template_path = ROOT / "ansible/roles/monitoring/templates/health.json.j2"
+        cls.template = Environment().from_string(template_path.read_text())
+        cls.template.environment.filters["bool"] = ansible_bool
+
+    def render_health_config(self, grafana_expected=None):
+        context = {
+            "omni_hostname": "omni.example.invalid",
+            "tailscale_ipv4_address": "192.0.2.10",
+            "hermes_hostname": "hermes.example.invalid",
+            "omni_kube_hostname": "kube.example.invalid",
+            "omni_api_hostname": "api.example.invalid",
+            "omni_api_bind_address": "127.0.0.1",
+            "omni_certificate_name": "omni.example.invalid",
+            "omni_offsite_backup_enabled": True,
+        }
+        if grafana_expected is not None:
+            context["control_health_grafana_backup_expected"] = grafana_expected
+        return json.loads(self.template.render(**context))
+
+    def test_optional_grafana_backup_is_absent_by_default(self):
+        config = self.render_health_config()
+
+        self.assertNotIn("grafana-offsite-backup.timer", config["scheduled_timers"])
+        self.assertNotIn("grafana-offsite-backup.service", config["scheduled_services"])
+
+    def test_expected_grafana_backup_configures_timer_and_recent_success_check(self):
+        control_vars = yaml.safe_load(
+            (ROOT / "ansible/group_vars/control.yml").read_text()
+        )
+        self.assertIs(control_vars["control_health_grafana_backup_expected"], True)
+        config = self.render_health_config(
+            control_vars["control_health_grafana_backup_expected"]
+        )
+
+        self.assertIn("grafana-offsite-backup.timer", config["scheduled_timers"])
+        self.assertIn("grafana-offsite-backup.service", config["scheduled_services"])
+
+        with patch.object(self.health, "recent_success", return_value=False) as recent:
+            failures = self.health.check_scheduled_services(
+                config["scheduled_services"], config["backup_hours"]
+            )
+
+        recent.assert_any_call("grafana-offsite-backup.service", config["backup_hours"])
+        self.assertTrue(
+            any("grafana-offsite-backup.service" in failure for failure in failures)
+        )
+
+    def test_configured_backup_timer_must_be_active_and_enabled(self):
+        def command(args, **kwargs):
+            if (
+                args[1:3] == ["is-active", "--quiet"]
+                and args[-1] == "grafana-offsite-backup.timer"
+            ):
+                return subprocess.CompletedProcess(args, 1, "inactive", "")
+            if (
+                args[1:3] == ["is-enabled", "--quiet"]
+                and args[-1] == "grafana-offsite-backup.timer"
+            ):
+                return subprocess.CompletedProcess(args, 1, "disabled", "")
+            return subprocess.CompletedProcess(args, 0, "", "")
+
+        with patch.object(self.health, "command", side_effect=command):
+            failures = self.health.check_scheduled_timers(
+                ["grafana-offsite-backup.timer"]
+            )
+
+        self.assertEqual(len(failures), 2)
+        self.assertTrue(
+            all("grafana-offsite-backup.timer" in failure for failure in failures)
+        )
 
 
 if __name__ == "__main__":

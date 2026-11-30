@@ -42,6 +42,31 @@ def recent_success(unit, hours):
     return False
 
 
+def check_scheduled_timers(timers):
+    failures = []
+    for timer in timers:
+        active = command(['systemctl', 'is-active', '--quiet', timer])
+        if active.returncode != 0:
+            failures.append(
+                f'{timer}: inactive; inspect systemctl status and timer configuration'
+            )
+        enabled = command(['systemctl', 'is-enabled', '--quiet', timer])
+        if enabled.returncode != 0:
+            failures.append(f'{timer}: disabled; inspect timer configuration')
+    return failures
+
+
+def check_scheduled_services(services, hours):
+    failures = []
+    for unit in services:
+        if not recent_success(unit, hours):
+            failures.append(
+                f'{unit}: no recent successful run or latest run failed; '
+                f'inspect journalctl -u {unit}'
+            )
+    return failures
+
+
 def collect(config):
     failures = []
 
@@ -49,13 +74,13 @@ def collect(config):
         if not ok:
             failures.append(description)
 
-    for unit in ('nginx.service', 'docker.service', 'tailscaled.service',
-                 'omni-backup.timer', 'certbot.timer'):
+    for unit in ('nginx.service', 'docker.service', 'tailscaled.service'):
         require(command(['systemctl', 'is-active', '--quiet', unit]).returncode == 0,
                 f'{unit}: inactive; inspect systemctl status and journalctl -u {unit}')
-    for timer in ('omni-backup.timer', 'certbot.timer'):
-        require(command(['systemctl', 'is-enabled', '--quiet', timer]).returncode == 0,
-                f'{timer}: disabled; inspect timer configuration')
+
+    failures.extend(check_scheduled_timers(
+        config.get('scheduled_timers', ('omni-backup.timer', 'certbot.timer'))
+    ))
 
     failed = command(['systemctl', '--failed', '--no-legend', '--plain', '--no-pager'])
     require(failed.returncode == 0, 'systemd: cannot inspect failed units')
@@ -109,9 +134,9 @@ def collect(config):
         stat = newest.stat()
         require(stat.st_uid == 0 and stat.st_gid == 0 and stat.st_mode & 0o777 == 0o600,
                 'Omni backup: archive must be root:root mode 0600')
-    for unit in config['scheduled_services']:
-        require(recent_success(unit, config['backup_hours']),
-                f'{unit}: no recent successful run or latest run failed; inspect journalctl -u {unit}')
+    failures.extend(check_scheduled_services(
+        config['scheduled_services'], config['backup_hours']
+    ))
     for certificate in config['certificates']:
         require(command(['openssl', 'x509', '-in', certificate, '-noout', '-checkend',
                          str(14 * 86400)]).returncode == 0,
