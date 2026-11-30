@@ -170,6 +170,50 @@ class ControlHealthMonitoringTest(unittest.TestCase):
             all("grafana-offsite-backup.timer" in failure for failure in failures)
         )
 
+    def test_content_scope_tag_selects_only_health_files(self):
+        ansible_playbook = shutil.which("ansible-playbook")
+        if ansible_playbook is None:
+            self.skipTest("ansible-playbook is unavailable")
+
+        result = subprocess.run(
+            [
+                ansible_playbook,
+                "-i", "inventory.ini.example",
+                "playbook.yml",
+                "--tags", "control_health_content",
+                "--list-tasks",
+            ],
+            cwd=ROOT / "ansible",
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, output)
+
+        selected = [
+            line
+            for line in output.splitlines()
+            if "monitoring :" in line and "TAGS:" in line
+        ]
+        self.assertEqual(len(selected), 3, output)
+        for task in (
+            "Ensure health configuration directory exists",
+            "Install read-only health probe",
+            "Configure health probes",
+        ):
+            self.assertIn(f"monitoring : {task}", output)
+        for task in (
+            "Install health units",
+            "Create failure hook directories",
+            "Install failure hooks",
+            "Enable health timer without restarting production services",
+            "Configure host",
+            "Configure edge services",
+        ):
+            self.assertNotIn(task, output)
+
 
 if __name__ == "__main__":
     unittest.main()
