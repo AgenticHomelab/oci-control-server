@@ -24,6 +24,12 @@ hermes_github_app_vault_region: eu-stockholm-1
 hermes_github_app_vault_version_number: 1
 hermes_github_app_allow_key_rotation: false
 
+# Isolated issue #75 MCP releases. Both artifacts are official Linux/ARM64 builds.
+hermes_flux_mcp_version: "0.64.0"
+hermes_flux_mcp_sha256: "a015f82107ddf05f0d8b2d191fa14f5af6b9d219e347182d3e5e2d258e02f791"
+hermes_grafana_mcp_version: "2.5.0"
+hermes_grafana_mcp_sha256: "2a511da7c2dd27ee734b4d65aae86b13551dbbdc2507554575cc6a4b8fe0643c"
+
 # Only consumed by the separately invoked operational-access play.
 # Disable and reapply that play to revoke the native administrative sudo grant.
 hermes_admin_enabled: true

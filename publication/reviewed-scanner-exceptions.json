@@ -71,7 +71,7 @@
       ]
     },
     "ansible/roles/hermes/defaults/main.yml": {
-      "reason": "Empty/default credential-source metadata",
+      "reason": "Default credential-source metadata plus official, verified Flux/Grafana release archive SHA-256 integrity pins; no credential values",
       "findings": [
         {
           "tool": "gitleaks",
@@ -82,13 +82,23 @@
           "tool": "detect-secrets",
           "rule": "Secret Keyword",
           "line": 4
+        },
+        {
+          "tool": "detect-secrets",
+          "rule": "Hex High Entropy String",
+          "line": 29
+        },
+        {
+          "tool": "detect-secrets",
+          "rule": "Hex High Entropy String",
+          "line": 31
         }
       ],
       "git_blob_prefix_segments": [
-        "07a9",
-        "d7b9",
-        "353d",
-        "f039"
+        "af3c",
+        "24e0",
+        "357a",
+        "cc84"
       ]
     },
     "ansible/roles/hermes/tasks/api-vault.yml": {
@@ -283,6 +293,27 @@
         "77cf",
         "08c6",
         "e721"
+      ]
+    },
+    "tests/test_hermes_operations_source.py": {
+      "reason": "Assertions pin the official Flux/Grafana MCP release archive SHA-256 integrity values; these are public checksums, not credentials",
+      "findings": [
+        {
+          "tool": "detect-secrets",
+          "rule": "Hex High Entropy String",
+          "line": 323
+        },
+        {
+          "tool": "detect-secrets",
+          "rule": "Hex High Entropy String",
+          "line": 327
+        }
+      ],
+      "git_blob_prefix_segments": [
+        "31a3",
+        "6479",
+        "f3ce",
+        "7303"
       ]
     },
     "docs/talos-secrets-bootstrap.md": {
