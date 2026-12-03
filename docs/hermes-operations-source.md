@@ -27,6 +27,25 @@ scheduler has been introduced.
 
 - `hermes-fleet-health.yml`: installs reviewed native fleet prompts/skills.
   Job identities and schedules remain with Hermes's existing native scheduler.
+
+### Narrow TrueNAS-only selector
+
+For the scoped TrueNAS prompt and shared-skill rollout, use
+`hermes-fleet-health.yml` with `--limit control-01 --tags
+truenas-readonly-monitor`. This selector includes its source/review checks, the
+shared fleet-health skill and the TrueNAS prompt, plus their required
+parent-directory tasks. It excludes the shared homelab-operations skill and the
+generic loop for other prompts. Talos reference tasks remain outside this tag;
+the unfiltered full play continues to own them. Before applying this scoped tag,
+verify the installed Talos reference is byte-identical to the source. If it is
+absent or differs, stop. Do not widen this rollout to repair reference drift.
+The dedicated TrueNAS prompt has one copy task in both the scoped run and the
+unfiltered full play. Ansible's default unfiltered execution runs tagged tasks as
+usual; the explicit tag narrows execution only when requested. This path copies
+source files only: it never creates, updates, or deletes native job records and
+never edits native job schedules. Job registration, identity and scheduling
+remain owned by Hermes's existing native scheduler.
+
 - `hermes-operational-access.yml`: existing scoped native administrator
   configuration and approved operational skills.
 - `hermes-omni-key-renewal.yml`: staged native Omni key renewal helper/timer.

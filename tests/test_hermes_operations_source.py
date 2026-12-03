@@ -1,5 +1,6 @@
 """Offline contracts for staging the former private Hermes Ansible entrypoints."""
 
+import subprocess
 from pathlib import Path
 
 import yaml
@@ -17,6 +18,153 @@ PLAYBOOKS = {
     "hermes-grafana-mcp.yml": {"grafana-mcp"},
     "talos-renovate-dispatch.yml": {"renovate-nightly-dispatch"},
 }
+
+
+def _listed_task_names(output):
+    return [
+        line.split(" : ", 1)[1].split("TAGS:", 1)[0].strip()
+        for line in output.splitlines()
+        if "TAGS:" in line and " : " in line
+    ]
+
+
+def test_truenas_readonly_monitor_selects_only_approved_tasks():
+    command = [
+        "ansible-playbook",
+        "-i", "inventory.ini.example",
+        "-c", "local",
+        "--limit", "control-01",
+    ]
+    result = subprocess.run(
+        [
+            *command,
+            "--tags", "truenas-readonly-monitor",
+            "hermes-fleet-health.yml",
+            "--list-tasks",
+        ],
+        cwd=ANSIBLE,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    task_names = _listed_task_names(result.stdout)
+    role_tasks = yaml.safe_load((ROLE / "tasks/fleet-health.yml").read_text())
+    selected_role_tasks = [
+        task for task in role_tasks
+        if "truenas-readonly-monitor" in task.get("tags", [])
+    ]
+    assert selected_role_tasks
+    assert all(
+        task["tags"] == ["truenas-readonly-monitor"]
+        for task in selected_role_tasks
+    )
+
+    assert task_names == [
+        "Require explicit private Hermes operations source",
+        "Require the intended host and operator review before apply",
+        "Create native fleet skill directory",
+        "Install native fleet policy skill",
+        "Create fleet prompt directory",
+        "Install only the TrueNAS daily health prompt",
+    ]
+    assert "Install reviewed operational policy without changing access" not in task_names
+    assert "Install source-controlled native job prompts" not in task_names
+    assert task_names.count("Install only the TrueNAS daily health prompt") == 1
+
+    host_result = subprocess.run(
+        [
+            *command,
+            "--tags", "truenas-readonly-monitor",
+            "hermes-fleet-health.yml",
+            "--list-hosts",
+        ],
+        cwd=ANSIBLE,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    listed_hosts = [
+        line.strip()
+        for line in host_result.stdout.splitlines()
+        if line.startswith("      ") and line.strip()
+    ]
+    assert listed_hosts == ["control-01"]
+
+    default_result = subprocess.run(
+        [*command, "hermes-fleet-health.yml", "--list-tasks"],
+        cwd=ANSIBLE,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    default_task_names = _listed_task_names(default_result.stdout)
+    assert default_task_names == [
+        "Require explicit private Hermes operations source",
+        "Require the intended host and operator review before apply",
+        "Create native fleet skill directory",
+        "Install native fleet policy skill",
+        "Install reviewed operational policy without changing access",
+        "Create fleet prompt directory",
+        "Install source-controlled native job prompts",
+        "Create Talos native-health reference directory",
+        "Install the Talos native-health reference",
+        "Install only the TrueNAS daily health prompt",
+    ]
+    assert default_task_names.count("Install only the TrueNAS daily health prompt") == 1
+    assert default_task_names.count("Install the Talos native-health reference") == 1
+
+
+
+def test_truenas_selector_tasks_use_only_the_scoped_tag():
+    tasks = yaml.safe_load((ROLE / "tasks/fleet-health.yml").read_text())
+    selected = [
+        task for task in tasks
+        if "truenas-readonly-monitor" in task.get("tags", [])
+    ]
+
+    assert selected
+    assert all(
+        task["tags"] == ["truenas-readonly-monitor"]
+        for task in selected
+    )
+    assert [task["name"] for task in selected] == [
+        "Require explicit private Hermes operations source",
+        "Require the intended host and operator review before apply",
+        "Create native fleet skill directory",
+        "Install native fleet policy skill",
+        "Create fleet prompt directory",
+        "Install only the TrueNAS daily health prompt",
+    ]
+
+    by_name = {task["name"]: task for task in tasks}
+    assert by_name["Create Talos native-health reference directory"]["ansible.builtin.file"]["path"] == (
+        "/home/hermes/.hermes/skills/devops/fleet-health/references"
+    )
+    assert by_name["Install the Talos native-health reference"]["ansible.builtin.copy"] == {
+        "src": "{{ hermes_private_operations_dir }}/fleet-health/references/talos-native-health.md",
+        "dest": "/home/hermes/.hermes/skills/devops/fleet-health/references/talos-native-health.md",
+        "mode": "0640",
+    }
+    assert by_name["Install reviewed operational policy without changing access"].get("tags", []) == []
+    assert by_name["Install source-controlled native job prompts"].get("tags", []) == []
+    assert by_name["Create Talos native-health reference directory"].get("tags", []) == []
+    assert by_name["Install the Talos native-health reference"].get("tags", []) == []
+    prompt_loop = by_name["Install source-controlled native job prompts"]["loop"]
+    assert prompt_loop == [
+        "talos-nightly-health",
+        "talos-nightly-report",
+        "opnsense-daily-security",
+        "bazzite-daily-health",
+        "infrastructure-weekly-report",
+    ]
+    assert "truenas-daily-health" not in prompt_loop
+
+
+def test_tagged_prompt_skill_scope_preflights_existing_talos_reference():
+    source_contract = " ".join((ROOT / "docs/hermes-operations-source.md").read_text().split())
+    assert "Talos reference tasks remain outside this tag;" in source_contract
+    assert "Before applying this scoped tag, verify the installed Talos reference is byte-identical to the source." in source_contract
+    assert "Do not widen this rollout to repair reference drift." in source_contract
 
 
 def test_all_legacy_operations_have_isolated_entrypoints():
