@@ -69,7 +69,14 @@ reconciliation. They install checksum-pinned official Linux/ARM64 binaries to
 versioned root-owned directories and write only the corresponding
 `mcp_servers.<name>` entry through `hermes config set`. They do not create a
 service, listener, container, scheduler or HTTP bridge, and they never restart
-the Hermes gateway.
+the Hermes gateway. In Ansible check mode, the playbooks validate protected
+inputs and report the planned artifact/configuration change. Release download,
+extraction, executable checks and the Grafana tool-policy copy are skipped
+because they require a real authorized apply. Checksum and exact-version
+enforcement occurs during apply before any Hermes MCP entry is written.
+Both integrations explicitly disable MCP sampling and elicitation because
+server-initiated model calls and human form requests are outside these
+read-only integrations' contract.
 
 - Flux MCP uses only the existing restricted kubeconfig path supplied through
   protected host inputs, with explicit `--read-only` mode and secret masking.
