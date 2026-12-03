@@ -270,6 +270,8 @@ def test_flux_mcp_uses_only_the_existing_readonly_identity():
     ]
     assert config["tools"]["resources"] is False
     assert config["tools"]["prompts"] is False
+    assert config["sampling"] == {"enabled": False}
+    assert config["elicitation"] == {"enabled": False}
     task_text = (ROLE / "tasks/flux-mcp.yml").read_text()
     assert "system:masters" not in task_text
     assert "--kube-insecure-skip-tls-verify" not in task_text
@@ -300,6 +302,8 @@ def test_grafana_mcp_has_exact_server_and_client_tool_allowlists():
         "GRAFANA_URL": "https://{{ grafana_tailnet_hostname }}",
         "GRAFANA_SERVICE_ACCOUNT_TOKEN_FILE": "{{ hermes_grafana_mcp_token_file }}",
     }
+    assert config["sampling"] == {"enabled": False}
+    assert config["elicitation"] == {"enabled": False}
 
     policy = yaml.safe_load((ROLE / "files/grafana-mcp-tools.yaml").read_text())
     assert policy["tools"]["categories"] == ["datasource", "prometheus"]
@@ -338,3 +342,35 @@ def test_mcp_playbooks_remain_opt_in():
         assert name not in normal
     assert "flux-mcp" not in main
     assert "grafana-mcp" not in main
+
+
+def test_mcp_check_mode_reports_plan_without_fetching_or_writing_artifacts():
+    artifact_tasks = {
+        "flux-mcp.yml": {
+            "Create the versioned Flux MCP install directory",
+            "Download the official checksum-pinned Flux MCP ARM64 release",
+            "Extract the verified Flux MCP release",
+            "Secure the official Flux MCP executable",
+            "Verify the installed Flux MCP release",
+            "Require the reviewed Flux MCP version",
+        },
+        "grafana-mcp.yml": {
+            "Create the versioned Grafana MCP install directory",
+            "Download the official checksum-pinned Grafana MCP ARM64 release",
+            "Extract the verified Grafana MCP release",
+            "Secure the official Grafana MCP executable",
+            "Verify the installed Grafana MCP release",
+            "Require the reviewed Grafana MCP version",
+            "Install the exact server-side Grafana MCP tool policy",
+        },
+    }
+    for filename, names in artifact_tasks.items():
+        tasks = yaml.safe_load((ROLE / "tasks" / filename).read_text())
+        by_name = {task["name"]: task for task in tasks}
+        for name in names:
+            assert by_name[name]["when"] == "not ansible_check_mode"
+        report = next(
+            task for task in tasks
+            if task["name"].startswith("Report the checksum-pinned")
+        )
+        assert report["when"] == "ansible_check_mode"
