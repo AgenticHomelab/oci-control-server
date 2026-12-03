@@ -320,6 +320,19 @@ def test_grafana_mcp_has_exact_server_and_client_tool_allowlists():
     }
 
 
+def test_grafana_health_probe_runs_in_check_mode():
+    tasks = yaml.safe_load((ROLE / "tasks/grafana-mcp.yml").read_text())
+    health = next(
+        task for task in tasks
+        if task["name"] == "Verify the existing Grafana endpoint with normal TLS validation"
+    )
+    assert health["check_mode"] is False
+    assert health["changed_when"] is False
+    assert health["no_log"] is True
+    assert health["ansible.builtin.uri"]["method"] == "GET"
+    assert health["ansible.builtin.uri"]["validate_certs"] is True
+
+
 def test_mcp_artifact_pins_are_reviewed_and_official():
     defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
     assert defaults["hermes_flux_mcp_version"] == "0.64.0"

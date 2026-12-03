@@ -69,6 +69,7 @@
     status_code: 200
   register: hermes_grafana_mcp_health
   changed_when: false
+  check_mode: false
   no_log: true
 
 - name: Require the expected live Grafana server release
