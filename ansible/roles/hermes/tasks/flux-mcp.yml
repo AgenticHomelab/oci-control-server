@@ -54,6 +54,14 @@
     fail_msg: The existing hermes-readonly kubeconfig is absent or not safely protected.
   no_log: true
 
+- name: Report the checksum-pinned Flux MCP install plan in check mode
+  ansible.builtin.debug:
+    msg: >-
+      Check mode would install the verified official Flux MCP ARM64 release
+      and configure the reviewed read-only server entry; binary acquisition
+      and version execution are reserved for the authorized apply.
+  when: ansible_check_mode
+
 - name: Create the versioned Flux MCP install directory
   ansible.builtin.file:
     path: "/opt/hermes-mcp/flux-operator/{{ hermes_flux_mcp_version }}"
@@ -61,6 +69,7 @@
     owner: root
     group: root
     mode: "0755"
+  when: not ansible_check_mode
 
 - name: Download the official checksum-pinned Flux MCP ARM64 release
   ansible.builtin.get_url:
@@ -78,6 +87,7 @@
   until: hermes_flux_mcp_download is succeeded
   retries: 3
   delay: 5
+  when: not ansible_check_mode
 
 - name: Extract the verified Flux MCP release
   ansible.builtin.unarchive:
@@ -87,6 +97,7 @@
     owner: root
     group: root
     creates: "/opt/hermes-mcp/flux-operator/{{ hermes_flux_mcp_version }}/flux-operator-mcp"
+  when: not ansible_check_mode
 
 - name: Secure the official Flux MCP executable
   ansible.builtin.file:
@@ -95,6 +106,7 @@
     owner: root
     group: root
     mode: "0755"
+  when: not ansible_check_mode
 
 - name: Verify the installed Flux MCP release
   ansible.builtin.command:
@@ -104,11 +116,13 @@
   register: hermes_flux_mcp_installed_version
   changed_when: false
   check_mode: false
+  when: not ansible_check_mode
 
 - name: Require the reviewed Flux MCP version
   ansible.builtin.assert:
     that:
       - hermes_flux_mcp_installed_version.stdout | trim == 'flux-operator-mcp version ' ~ hermes_flux_mcp_version
+  when: not ansible_check_mode
 
 - name: Define the Flux MCP read-only configuration
   ansible.builtin.set_fact:
@@ -133,6 +147,10 @@
           - get_kubernetes_metrics
         resources: false
         prompts: false
+      sampling:
+        enabled: false
+      elicitation:
+        enabled: false
 
 - name: Read the current Flux MCP config through the Hermes CLI
   become: true

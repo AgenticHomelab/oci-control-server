@@ -78,6 +78,14 @@
       - hermes_grafana_mcp_health.json.database == 'ok'
   no_log: true
 
+- name: Report the checksum-pinned Grafana MCP install plan in check mode
+  ansible.builtin.debug:
+    msg: >-
+      Check mode would install the verified official Grafana MCP ARM64 release,
+      its reviewed tool policy, and the scoped read-only server entry; binary
+      acquisition and version execution are reserved for the authorized apply.
+  when: ansible_check_mode
+
 - name: Create the versioned Grafana MCP install directory
   ansible.builtin.file:
     path: "/opt/hermes-mcp/grafana/{{ hermes_grafana_mcp_version }}"
@@ -85,6 +93,7 @@
     owner: root
     group: root
     mode: "0755"
+  when: not ansible_check_mode
 
 - name: Download the official checksum-pinned Grafana MCP ARM64 release
   ansible.builtin.get_url:
@@ -99,6 +108,7 @@
   until: hermes_grafana_mcp_download is succeeded
   retries: 3
   delay: 5
+  when: not ansible_check_mode
 
 - name: Extract the verified Grafana MCP release
   ansible.builtin.unarchive:
@@ -108,6 +118,7 @@
     owner: root
     group: root
     creates: "/opt/hermes-mcp/grafana/{{ hermes_grafana_mcp_version }}/mcp-grafana"
+  when: not ansible_check_mode
 
 - name: Secure the official Grafana MCP executable
   ansible.builtin.file:
@@ -116,6 +127,7 @@
     owner: root
     group: root
     mode: "0755"
+  when: not ansible_check_mode
 
 - name: Verify the installed Grafana MCP release
   ansible.builtin.command:
@@ -125,11 +137,13 @@
   register: hermes_grafana_mcp_installed_version
   changed_when: false
   check_mode: false
+  when: not ansible_check_mode
 
 - name: Require the reviewed Grafana MCP version
   ansible.builtin.assert:
     that:
       - hermes_grafana_mcp_installed_version.stdout | trim == hermes_grafana_mcp_version
+  when: not ansible_check_mode
 
 - name: Install the exact server-side Grafana MCP tool policy
   ansible.builtin.copy:
@@ -138,6 +152,7 @@
     owner: root
     group: root
     mode: "0644"
+  when: not ansible_check_mode
 
 - name: Define the read-only, scope-limited Grafana MCP configuration
   ansible.builtin.set_fact:
@@ -187,6 +202,10 @@
           - query_prometheus
         resources: false
         prompts: false
+      sampling:
+        enabled: false
+      elicitation:
+        enabled: false
 
 - name: Read the current Grafana MCP config through the Hermes CLI
   become: true
