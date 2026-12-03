@@ -1,0 +1,14 @@
+tools:
+  categories:
+    - datasource
+    - prometheus
+  mode: read-only
+  query: true
+  deny:
+    - get_datasource
+    - check_datasources_health
+    - list_prometheus_metric_metadata
+    - list_prometheus_metric_names
+    - list_prometheus_label_names
+    - list_prometheus_label_values
+    - query_prometheus_histogram

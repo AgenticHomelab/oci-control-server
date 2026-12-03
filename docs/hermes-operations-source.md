@@ -13,6 +13,12 @@ job identities, schedules, delivery and existing credentials were preserved.
 | `AgenticHomelab/homelab-secrets/operations/hermes/` | Private fleet prompts and skills, native scheduler job registry, current Omni key renewal helper and private operational runbooks |
 | Existing protected operator and host files / OCI Vault | Credentials, recovery identities, full protected input maps and backend selectors |
 
+The Flux and Grafana MCP playbooks additionally require the protected private
+`config/oci-control-server.yaml` as controller-side extra vars. It supplies the
+existing restricted kubeconfig path, Grafana HTTPS hostname and consumer token
+file path; only the token file contains a secret, and that file remains local
+and Hermes-owned. Never pass these values through public CI or write them to Git.
+
 These entrypoints are isolated: none is imported by `ansible/playbook.yml`
 or by `ansible/roles/hermes/tasks/main.yml`. No new runner, daemon or
 scheduler has been introduced.
@@ -25,8 +31,16 @@ scheduler has been introduced.
   configuration and approved operational skills.
 - `hermes-omni-key-renewal.yml`: staged native Omni key renewal helper/timer.
   This is not authorization to activate or change any Omni identity.
-- `hermes-truenas-opentofu.yml`: approved arm64 OpenTofu tool and protected
+- `hermes-truenas-opentofu.yml`: approved ARM64 OpenTofu tool and protected
   workspace preparation; no plan/apply or credential discovery.
+- `hermes-flux-mcp.yml`: pinned official ARM64 Flux MCP over local stdio,
+  using only the existing read-only Kubernetes identity and a curated read-tool
+  allowlist. It does not import Flux reconciliation or cluster mutation into
+  normal host reconciliation.
+- `hermes-grafana-mcp.yml`: pinned official ARM64 Grafana MCP with a
+  read-only service-account token file, HTTPS hostname verification, explicit
+  query matchers and bounded Prometheus/Loki queries. It does not change Grafana,
+  VictoriaMetrics, Loki, listeners, dashboards or alerting.
 - `talos-renovate-dispatch.yml`: existing single GitHub Actions dispatch
   service/timer; no new automation owner.
 
@@ -48,6 +62,55 @@ to an approved repository for every `gh` command through the Hermes wrapper.
 Git HTTPS selects the repository from the remote URL. The App identity,
 signing key and token permissions remain under their existing custody.
 
+## MCP deployment and rollback
+
+The MCP playbooks are isolated opt-in entrypoints, not part of normal host
+reconciliation. They install checksum-pinned official Linux/ARM64 binaries to
+versioned root-owned directories and write only the corresponding
+`mcp_servers.<name>` entry through `hermes config set`. They do not create a
+service, listener, container, scheduler or HTTP bridge, and they never restart
+the Hermes gateway.
+
+- Flux MCP uses only the existing restricted kubeconfig path supplied through
+  protected host inputs, with explicit `--read-only` mode and secret masking.
+  Maintain a per-server `tools.include` allowlist. Do not grant direct Secret,
+  RBAC, impersonation, token, or destructive PV/PVC/namespace access for the
+  diff tool; the server-side dry-run remains a native/reviewed workflow gap.
+  The allowlist excludes generic full-resource and raw pod-log tools: those can
+  return unprojected resource specs or log/event text into agent history. Use
+  targeted Flux-instance/ownership tracing and metrics; keep bounded, sanitized
+  native projections for Events, logs, workload and storage reads. Native
+  kubectl/flux and the separate admin identity remain available for repairs.
+- Grafana MCP requires the private `grafana_tailnet_hostname` input and an
+  existing Hermes-owned mode-0600 service-account token file. Its dedicated
+  Grafana service account is created through the native API with the `Viewer`
+  role; the playbook only validates the local token-file metadata. Store token
+  bytes only in the protected mode-0600 file; never place them in Git,
+  config.yaml, Ansible output or MCP arguments. In stdio mode the child loads
+  the token once at startup; replacing the file alone does not refresh it.
+  Rotate atomically,
+  then use Hermes's supported MCP reload/reconnect path and verify tool discovery
+  and a Viewer query before retiring the old token. This does not require a
+  gateway restart if the active surface supports in-session MCP reload; otherwise
+  record a safe continuation checkpoint before any controlled process restart.
+  The server-side category and deny configuration, plus Hermes's `tools.include`,
+  expose datasource listing and bounded Prometheus queries only; no generic API,
+  write, provisioning, rendering or admin tools. Loki tools are deliberately
+  withheld because `query_loki_stats` has no enforced maximum time range and log
+  tools return raw lines. Keep Loki diagnostics on the existing bounded,
+  sanitized native path; datasource listing may still show Loki.
+- After either deployment, verify `hermes mcp list`, exact selected tool names,
+  TLS/authentication, bounded target reads, effective target-side denials and
+  the relevant existing native cron path. Record MCP stderr only after checking
+  it for credentials; never enable upstream tool-call logging for production.
+
+For rollback, first disable/remove the affected MCP config entry through the
+Hermes CLI and verify the child is disconnected. Then remove only that version's
+binary directory through the matching Ansible owner. Keep the Grafana service
+account/token until the MCP consumer has been accepted or rolled back; revoke
+only its exact token through Grafana's native API after readback. Do not touch
+other Grafana credentials, datasources, dashboards or alerting.
+
 ## Verification for future changes
 
 1. Record the exact public playbook and private asset revisions. Compare them
@@ -59,10 +122,11 @@ signing key and token permissions remain under their existing custody.
 3. Validate syntax and controller-side source resolution. Run the existing
    isolated playbooks in check mode with their current reviewed variables.
    Inspect **every predicted change**; no all-roles production play.
-4. Under separate production cutover approval, select only the matching
-   new playbooks, inspect the bounded apply and verify byte-identical assets,
-   idempotence, enabled systemd timers, existing native Hermes job IDs,
-   schedules, delivery, GitHub dispatch and host read-only health.
+4. Under the specific task authorization, select only the matching playbooks,
+   inspect the bounded apply and verify pinned artifacts, idempotence, exact
+   MCP tool allowlists, live target permissions, TLS and credential custody.
+   Preserve existing native Hermes job IDs, schedules, delivery, GitHub
+   dispatch and host read-only health.
 5. Verify rollback from the retained protected files and current organization
    sources. Keep the exact native job metadata available for in-place prompt
    rollback. Review any scheduler or identity change as a separate operation.
