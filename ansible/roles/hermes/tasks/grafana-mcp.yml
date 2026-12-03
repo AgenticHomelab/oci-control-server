@@ -1,0 +1,260 @@
+---
+- name: Require an explicitly reviewed, supported ARM64 host and private Grafana route
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname == 'control-01'
+      - hermes_grafana_mcp_reviewed | default(false) | bool
+      - ansible_facts['distribution'] == 'Ubuntu'
+      - ansible_facts['architecture'] == 'aarch64'
+      - hermes_grafana_mcp_version == '2.5.0'
+      - hermes_grafana_mcp_sha256 == '2a511da7c2dd27ee734b4d65aae86b13551dbbdc2507554575cc6a4b8fe0643c'
+      - grafana_tailnet_hostname is defined
+      - grafana_tailnet_hostname is match('^[A-Za-z0-9.-]+$')
+    fail_msg: Refusing an unreviewed host, release, or private Grafana endpoint.
+
+- name: Require the Grafana service-account token path from private host inputs
+  ansible.builtin.assert:
+    that:
+      - hermes_grafana_mcp_token_file is defined
+      - hermes_grafana_mcp_token_file is match('^/')
+    fail_msg: Supply the Grafana token file path only through the protected private host inputs.
+  no_log: true
+
+- name: Inspect the protected Hermes MCP credential directory without reading files
+  ansible.builtin.stat:
+    path: "{{ hermes_grafana_mcp_token_file | dirname }}"
+    follow: false
+    get_checksum: false
+    get_mime: false
+  register: hermes_grafana_mcp_token_directory
+  no_log: true
+
+- name: Inspect the existing protected Grafana MCP token file without reading it
+  ansible.builtin.stat:
+    path: "{{ hermes_grafana_mcp_token_file }}"
+    follow: false
+    get_checksum: false
+    get_mime: false
+  register: hermes_grafana_mcp_token_stat
+  no_log: true
+
+- name: Require the protected Hermes-owned Grafana service-account token
+  ansible.builtin.assert:
+    that:
+      - hermes_grafana_mcp_token_directory.stat.isdir | default(false)
+      - not (hermes_grafana_mcp_token_directory.stat.islnk | default(true))
+      - hermes_grafana_mcp_token_directory.stat.pw_name | default('') == 'hermes'
+      - hermes_grafana_mcp_token_directory.stat.gr_name | default('') == 'hermes'
+      - hermes_grafana_mcp_token_directory.stat.mode | default('') == '0700'
+      - hermes_grafana_mcp_token_stat.stat.isreg | default(false)
+      - not (hermes_grafana_mcp_token_stat.stat.islnk | default(true))
+      - hermes_grafana_mcp_token_stat.stat.pw_name | default('') == 'hermes'
+      - hermes_grafana_mcp_token_stat.stat.gr_name | default('') == 'hermes'
+      - hermes_grafana_mcp_token_stat.stat.mode | default('') == '0600'
+      - hermes_grafana_mcp_token_stat.stat.nlink | default(0) == 1
+      - hermes_grafana_mcp_token_stat.stat.size | default(0) >= 20
+      - hermes_grafana_mcp_token_stat.stat.size | default(999999) <= 4096
+    fail_msg: Prepare the Grafana Viewer service-account token through the protected native Grafana API flow before installing the MCP client.
+  no_log: true
+
+- name: Verify the existing Grafana endpoint with normal TLS validation
+  ansible.builtin.uri:
+    url: "https://{{ grafana_tailnet_hostname }}/api/health"
+    method: GET
+    follow_redirects: none
+    validate_certs: true
+    return_content: true
+    timeout: 8
+    use_proxy: false
+    status_code: 200
+  register: hermes_grafana_mcp_health
+  changed_when: false
+  no_log: true
+
+- name: Require the expected live Grafana server release
+  ansible.builtin.assert:
+    that:
+      - hermes_grafana_mcp_health.json.version == '13.2.4'
+      - hermes_grafana_mcp_health.json.database == 'ok'
+  no_log: true
+
+- name: Create the versioned Grafana MCP install directory
+  ansible.builtin.file:
+    path: "/opt/hermes-mcp/grafana/{{ hermes_grafana_mcp_version }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download the official checksum-pinned Grafana MCP ARM64 release
+  ansible.builtin.get_url:
+    url: "https://github.com/grafana/mcp-grafana/releases/download/v{{ hermes_grafana_mcp_version }}/mcp-grafana_Linux_arm64.tar.gz"
+    checksum: "sha256:{{ hermes_grafana_mcp_sha256 }}"
+    dest: "/opt/hermes-mcp/grafana/{{ hermes_grafana_mcp_version }}/release.tar.gz"
+    owner: root
+    group: root
+    mode: "0644"
+    timeout: 60
+  register: hermes_grafana_mcp_download
+  until: hermes_grafana_mcp_download is succeeded
+  retries: 3
+  delay: 5
+
+- name: Extract the verified Grafana MCP release
+  ansible.builtin.unarchive:
+    src: "/opt/hermes-mcp/grafana/{{ hermes_grafana_mcp_version }}/release.tar.gz"
+    dest: "/opt/hermes-mcp/grafana/{{ hermes_grafana_mcp_version }}"
+    remote_src: true
+    owner: root
+    group: root
+    creates: "/opt/hermes-mcp/grafana/{{ hermes_grafana_mcp_version }}/mcp-grafana"
+
+- name: Secure the official Grafana MCP executable
+  ansible.builtin.file:
+    path: "/opt/hermes-mcp/grafana/{{ hermes_grafana_mcp_version }}/mcp-grafana"
+    state: file
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Verify the installed Grafana MCP release
+  ansible.builtin.command:
+    argv:
+      - "/opt/hermes-mcp/grafana/{{ hermes_grafana_mcp_version }}/mcp-grafana"
+      - -version
+  register: hermes_grafana_mcp_installed_version
+  changed_when: false
+  check_mode: false
+
+- name: Require the reviewed Grafana MCP version
+  ansible.builtin.assert:
+    that:
+      - hermes_grafana_mcp_installed_version.stdout | trim == hermes_grafana_mcp_version
+
+- name: Install the exact server-side Grafana MCP tool policy
+  ansible.builtin.copy:
+    src: grafana-mcp-tools.yaml
+    dest: "/opt/hermes-mcp/grafana/{{ hermes_grafana_mcp_version }}/tools.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Define the read-only, scope-limited Grafana MCP configuration
+  ansible.builtin.set_fact:
+    hermes_grafana_mcp_config:
+      command: "/opt/hermes-mcp/grafana/{{ hermes_grafana_mcp_version }}/mcp-grafana"
+      args:
+        - -t
+        - stdio
+        - "--config=/opt/hermes-mcp/grafana/{{ hermes_grafana_mcp_version }}/tools.yaml"
+        - --disable-write
+        - --usage-stats=disabled
+        - --disable-api
+        - --disable-loki
+        - --disable-dsquery
+        - --disable-runpanelquery
+        - --disable-rendering
+        - --disable-assistant
+        - --disable-admin
+        - --disable-config
+        - --disable-provisioning
+        - --disable-dbo11y
+        - --disable-snapshot
+        - --disable-oncall
+        - --disable-plugin
+        - --disable-user
+        - --disable-alerting
+        - --disable-annotations
+        - --disable-asserts
+        - --disable-examples
+        - --disable-navigation
+        - --disable-folder
+        - --prometheus-enforced-matchers=cluster="talos-home",job=~"talos/(kube-state-metrics|kubelet-resource)"
+        - --prometheus-guardrail-mode=enforce
+        - --prometheus-guardrail-require-selective-labels=true
+        - --prometheus-guardrail-max-range=24h
+        - --prometheus-guardrail-max-points=1000
+        - --grafana-timeout=15s
+      env:
+        GRAFANA_URL: "https://{{ grafana_tailnet_hostname }}"
+        GRAFANA_SERVICE_ACCOUNT_TOKEN_FILE: "{{ hermes_grafana_mcp_token_file }}"
+      enabled: true
+      timeout: 30
+      connect_timeout: 20
+      tools:
+        include:
+          - list_datasources
+          - query_prometheus
+        resources: false
+        prompts: false
+
+- name: Read the current Grafana MCP config through the Hermes CLI
+  become: true
+  become_user: hermes
+  environment:
+    HOME: /home/hermes
+    HERMES_HOME: /home/hermes/.hermes
+  ansible.builtin.command:
+    argv:
+      - /home/hermes/.local/bin/hermes
+      - config
+      - get
+      - --json
+      - mcp_servers.grafana
+  register: hermes_grafana_mcp_current
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Report the Grafana MCP change without writing in check mode
+  ansible.builtin.debug:
+    msg: The reviewed grafana MCP entry would be set through `hermes config set`.
+  when:
+    - ansible_check_mode
+    - hermes_grafana_mcp_current.rc != 0 or (hermes_grafana_mcp_current.stdout | from_json) != hermes_grafana_mcp_config
+
+- name: Configure Grafana MCP through the supported Hermes CLI
+  become: true
+  become_user: hermes
+  environment:
+    HOME: /home/hermes
+    HERMES_HOME: /home/hermes/.hermes
+  ansible.builtin.command:
+    argv:
+      - /home/hermes/.local/bin/hermes
+      - config
+      - set
+      - mcp_servers.grafana
+      - "{{ hermes_grafana_mcp_config | to_json }}"
+  when:
+    - not ansible_check_mode
+    - hermes_grafana_mcp_current.rc != 0 or (hermes_grafana_mcp_current.stdout | from_json) != hermes_grafana_mcp_config
+  changed_when: true
+  no_log: true
+
+- name: Read back the configured Grafana MCP entry
+  become: true
+  become_user: hermes
+  environment:
+    HOME: /home/hermes
+    HERMES_HOME: /home/hermes/.hermes
+  ansible.builtin.command:
+    argv:
+      - /home/hermes/.local/bin/hermes
+      - config
+      - get
+      - --json
+      - mcp_servers.grafana
+  register: hermes_grafana_mcp_readback
+  changed_when: false
+  when: not ansible_check_mode
+  no_log: true
+
+- name: Verify the exact Grafana MCP config readback
+  ansible.builtin.assert:
+    that:
+      - hermes_grafana_mcp_readback.rc == 0
+      - (hermes_grafana_mcp_readback.stdout | from_json) == hermes_grafana_mcp_config
+  when: not ansible_check_mode
+  no_log: true

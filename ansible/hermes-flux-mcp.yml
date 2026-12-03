@@ -1,0 +1,11 @@
+---
+# Isolated, reviewed host integration. Never imported by normal reconciliation.
+- name: Install the read-only Flux Operator MCP client
+  hosts: control
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Install only the explicitly reviewed Flux MCP integration
+      ansible.builtin.import_role:
+        name: hermes
+        tasks_from: flux-mcp

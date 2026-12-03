@@ -1,0 +1,205 @@
+---
+- name: Require an explicitly reviewed, supported ARM64 host
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname == 'control-01'
+      - hermes_flux_mcp_reviewed | default(false) | bool
+      - ansible_facts['distribution'] == 'Ubuntu'
+      - ansible_facts['architecture'] == 'aarch64'
+      - hermes_flux_mcp_version == '0.64.0'
+      - hermes_flux_mcp_sha256 == 'a015f82107ddf05f0d8b2d191fa14f5af6b9d219e347182d3e5e2d258e02f791'
+    fail_msg: Refusing an unreviewed host, release, or ARM64 artifact.
+
+- name: Require the existing protected read-only kubeconfig path from private inputs
+  ansible.builtin.assert:
+    that:
+      - hermes_flux_mcp_kubeconfig_file is defined
+      - hermes_flux_mcp_kubeconfig_file is match('^/')
+    fail_msg: Supply the existing read-only kubeconfig path from the protected private host inputs.
+  no_log: true
+
+- name: Inspect the existing restricted Kubernetes identity without reading credentials
+  ansible.builtin.stat:
+    path: "{{ hermes_flux_mcp_kubeconfig_file }}"
+    follow: false
+    get_checksum: false
+    get_mime: false
+  register: hermes_flux_readonly_kubeconfig
+  no_log: true
+
+- name: Inspect the protected Kubernetes configuration directory
+  ansible.builtin.stat:
+    path: "{{ hermes_flux_mcp_kubeconfig_file | dirname }}"
+    follow: false
+    get_checksum: false
+    get_mime: false
+  register: hermes_flux_kubeconfig_directory
+  no_log: true
+
+- name: Require the existing Hermes read-only kubeconfig
+  ansible.builtin.assert:
+    that:
+      - hermes_flux_kubeconfig_directory.stat.isdir | default(false)
+      - not (hermes_flux_kubeconfig_directory.stat.islnk | default(true))
+      - hermes_flux_kubeconfig_directory.stat.pw_name | default('') == 'hermes'
+      - hermes_flux_kubeconfig_directory.stat.gr_name | default('') == 'hermes'
+      - hermes_flux_kubeconfig_directory.stat.mode | default('') == '0700'
+      - hermes_flux_readonly_kubeconfig.stat.isreg | default(false)
+      - not (hermes_flux_readonly_kubeconfig.stat.islnk | default(true))
+      - hermes_flux_readonly_kubeconfig.stat.pw_name | default('') == 'hermes'
+      - hermes_flux_readonly_kubeconfig.stat.gr_name | default('') == 'hermes'
+      - hermes_flux_readonly_kubeconfig.stat.mode | default('') == '0600'
+      - hermes_flux_readonly_kubeconfig.stat.nlink | default(0) == 1
+      - hermes_flux_readonly_kubeconfig.stat.size | default(0) > 0
+    fail_msg: The existing hermes-readonly kubeconfig is absent or not safely protected.
+  no_log: true
+
+- name: Create the versioned Flux MCP install directory
+  ansible.builtin.file:
+    path: "/opt/hermes-mcp/flux-operator/{{ hermes_flux_mcp_version }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download the official checksum-pinned Flux MCP ARM64 release
+  ansible.builtin.get_url:
+    url: >-
+      {{ 'https://github.com/controlplaneio-fluxcd/flux-operator/releases/download/v' ~
+         hermes_flux_mcp_version ~ '/flux-operator-mcp_' ~ hermes_flux_mcp_version ~
+         '_linux_arm64.tar.gz' }}
+    checksum: "sha256:{{ hermes_flux_mcp_sha256 }}"
+    dest: "/opt/hermes-mcp/flux-operator/{{ hermes_flux_mcp_version }}/release.tar.gz"
+    owner: root
+    group: root
+    mode: "0644"
+    timeout: 60
+  register: hermes_flux_mcp_download
+  until: hermes_flux_mcp_download is succeeded
+  retries: 3
+  delay: 5
+
+- name: Extract the verified Flux MCP release
+  ansible.builtin.unarchive:
+    src: "/opt/hermes-mcp/flux-operator/{{ hermes_flux_mcp_version }}/release.tar.gz"
+    dest: "/opt/hermes-mcp/flux-operator/{{ hermes_flux_mcp_version }}"
+    remote_src: true
+    owner: root
+    group: root
+    creates: "/opt/hermes-mcp/flux-operator/{{ hermes_flux_mcp_version }}/flux-operator-mcp"
+
+- name: Secure the official Flux MCP executable
+  ansible.builtin.file:
+    path: "/opt/hermes-mcp/flux-operator/{{ hermes_flux_mcp_version }}/flux-operator-mcp"
+    state: file
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Verify the installed Flux MCP release
+  ansible.builtin.command:
+    argv:
+      - "/opt/hermes-mcp/flux-operator/{{ hermes_flux_mcp_version }}/flux-operator-mcp"
+      - --version
+  register: hermes_flux_mcp_installed_version
+  changed_when: false
+  check_mode: false
+
+- name: Require the reviewed Flux MCP version
+  ansible.builtin.assert:
+    that:
+      - hermes_flux_mcp_installed_version.stdout | trim == 'flux-operator-mcp version ' ~ hermes_flux_mcp_version
+
+- name: Define the Flux MCP read-only configuration
+  ansible.builtin.set_fact:
+    hermes_flux_mcp_config:
+      command: "/opt/hermes-mcp/flux-operator/{{ hermes_flux_mcp_version }}/flux-operator-mcp"
+      args:
+        - serve
+        - --transport=stdio
+        - "--kubeconfig={{ hermes_flux_mcp_kubeconfig_file }}"
+        - --read-only=true
+        - --mask-secrets=true
+        - --timeout=30s
+      env:
+        KUBECONFIG: "{{ hermes_flux_mcp_kubeconfig_file }}"
+      enabled: true
+      timeout: 35
+      connect_timeout: 30
+      tools:
+        include:
+          - get_flux_instance
+          - trace_kubernetes_resource
+          - get_kubernetes_metrics
+        resources: false
+        prompts: false
+
+- name: Read the current Flux MCP config through the Hermes CLI
+  become: true
+  become_user: hermes
+  environment:
+    HOME: /home/hermes
+    HERMES_HOME: /home/hermes/.hermes
+  ansible.builtin.command:
+    argv:
+      - /home/hermes/.local/bin/hermes
+      - config
+      - get
+      - --json
+      - mcp_servers.flux
+  register: hermes_flux_mcp_current
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Report the Flux MCP change without writing in check mode
+  ansible.builtin.debug:
+    msg: The reviewed flux MCP entry would be set through `hermes config set`.
+  when:
+    - ansible_check_mode
+    - hermes_flux_mcp_current.rc != 0 or (hermes_flux_mcp_current.stdout | from_json) != hermes_flux_mcp_config
+
+- name: Configure Flux MCP through the supported Hermes CLI
+  become: true
+  become_user: hermes
+  environment:
+    HOME: /home/hermes
+    HERMES_HOME: /home/hermes/.hermes
+  ansible.builtin.command:
+    argv:
+      - /home/hermes/.local/bin/hermes
+      - config
+      - set
+      - mcp_servers.flux
+      - "{{ hermes_flux_mcp_config | to_json }}"
+  when:
+    - not ansible_check_mode
+    - hermes_flux_mcp_current.rc != 0 or (hermes_flux_mcp_current.stdout | from_json) != hermes_flux_mcp_config
+  changed_when: true
+  no_log: true
+
+- name: Read back the configured Flux MCP entry
+  become: true
+  become_user: hermes
+  environment:
+    HOME: /home/hermes
+    HERMES_HOME: /home/hermes/.hermes
+  ansible.builtin.command:
+    argv:
+      - /home/hermes/.local/bin/hermes
+      - config
+      - get
+      - --json
+      - mcp_servers.flux
+  register: hermes_flux_mcp_readback
+  changed_when: false
+  when: not ansible_check_mode
+  no_log: true
+
+- name: Verify the exact Flux MCP config readback
+  ansible.builtin.assert:
+    that:
+      - hermes_flux_mcp_readback.rc == 0
+      - (hermes_flux_mcp_readback.stdout | from_json) == hermes_flux_mcp_config
+  when: not ansible_check_mode

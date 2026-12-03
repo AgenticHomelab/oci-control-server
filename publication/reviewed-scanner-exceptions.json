@@ -85,10 +85,10 @@
         }
       ],
       "git_blob_prefix_segments": [
-        "07a9",
-        "d7b9",
-        "353d",
-        "f039"
+        "af3c",
+        "24e0",
+        "357a",
+        "cc84"
       ]
     },
     "ansible/roles/hermes/tasks/api-vault.yml": {
