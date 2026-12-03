@@ -301,12 +301,12 @@
         {
           "tool": "detect-secrets",
           "rule": "Hex High Entropy String",
-          "line": 323
+          "line": 327
         },
         {
           "tool": "detect-secrets",
           "rule": "Hex High Entropy String",
-          "line": 327
+          "line": 331
         }
       ],
       "git_blob_prefix_segments": [
