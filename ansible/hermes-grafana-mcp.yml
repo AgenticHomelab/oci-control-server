@@ -1,0 +1,11 @@
+---
+# Isolated and opt-in. The live Grafana service account is provisioned separately.
+- name: Install the read-only Grafana MCP client
+  hosts: control
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Install only the explicitly reviewed Grafana MCP integration
+      ansible.builtin.import_role:
+        name: hermes
+        tasks_from: grafana-mcp

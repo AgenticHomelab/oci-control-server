@@ -13,6 +13,8 @@ PLAYBOOKS = {
     "hermes-omni-key-renewal.yml": {"omni-key-renewal"},
     "hermes-operational-access.yml": {"operational-access"},
     "hermes-truenas-opentofu.yml": {"truenas-opentofu", "truenas-opentofu-selector"},
+    "hermes-flux-mcp.yml": {"flux-mcp"},
+    "hermes-grafana-mcp.yml": {"grafana-mcp"},
     "talos-renovate-dispatch.yml": {"renovate-nightly-dispatch"},
 }
 
@@ -241,3 +243,98 @@ def test_matrix_e2ee_source_overlay_is_reviewed_and_kept_out_of_normal_updates()
     assert "apply" in overlay
     assert "apply" in audit
     assert "ansible.builtin.copy" not in audit
+
+
+def _mcp_fact(task_path, task_name, fact_name):
+    tasks = yaml.safe_load(task_path.read_text())
+    task = next(item for item in tasks if item.get("name") == task_name)
+    return task["ansible.builtin.set_fact"][fact_name]
+
+
+def test_flux_mcp_uses_only_the_existing_readonly_identity():
+    config = _mcp_fact(
+        ROLE / "tasks/flux-mcp.yml",
+        "Define the Flux MCP read-only configuration",
+        "hermes_flux_mcp_config",
+    )
+    assert config["command"].endswith("/flux-operator-mcp")
+    assert "--read-only=true" in config["args"]
+    assert "--mask-secrets=true" in config["args"]
+    assert config["env"] == {
+        "KUBECONFIG": "{{ hermes_flux_mcp_kubeconfig_file }}"
+    }
+    assert config["tools"]["include"] == [
+        "get_flux_instance",
+        "trace_kubernetes_resource",
+        "get_kubernetes_metrics",
+    ]
+    assert config["tools"]["resources"] is False
+    assert config["tools"]["prompts"] is False
+    task_text = (ROLE / "tasks/flux-mcp.yml").read_text()
+    assert "system:masters" not in task_text
+    assert "--kube-insecure-skip-tls-verify" not in task_text
+    assert "--tool-call-log-file" not in task_text
+
+
+def test_grafana_mcp_has_exact_server_and_client_tool_allowlists():
+    config = _mcp_fact(
+        ROLE / "tasks/grafana-mcp.yml",
+        "Define the read-only, scope-limited Grafana MCP configuration",
+        "hermes_grafana_mcp_config",
+    )
+    argv = config["args"]
+    assert config["command"].endswith("/mcp-grafana")
+    for flag in (
+        "--disable-write",
+        "--usage-stats=disabled",
+        "--disable-api",
+        "--disable-loki",
+        "--disable-dsquery",
+        "--disable-rendering",
+        "--disable-assistant",
+    ):
+        assert flag in argv
+    assert "--grafana-timeout=15s" in argv
+    assert config["tools"]["include"] == ["list_datasources", "query_prometheus"]
+    assert config["env"] == {
+        "GRAFANA_URL": "https://{{ grafana_tailnet_hostname }}",
+        "GRAFANA_SERVICE_ACCOUNT_TOKEN_FILE": "{{ hermes_grafana_mcp_token_file }}",
+    }
+
+    policy = yaml.safe_load((ROLE / "files/grafana-mcp-tools.yaml").read_text())
+    assert policy["tools"]["categories"] == ["datasource", "prometheus"]
+    assert policy["tools"]["mode"] == "read-only"
+    assert policy["tools"]["query"] is True
+    assert set(policy["tools"]["deny"]) == {
+        "get_datasource",
+        "check_datasources_health",
+        "list_prometheus_metric_metadata",
+        "list_prometheus_metric_names",
+        "list_prometheus_label_names",
+        "list_prometheus_label_values",
+        "query_prometheus_histogram",
+    }
+
+
+def test_mcp_artifact_pins_are_reviewed_and_official():
+    defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
+    assert defaults["hermes_flux_mcp_version"] == "0.64.0"
+    assert defaults["hermes_flux_mcp_sha256"] == (
+        "a015f82107ddf05f0d8b2d191fa14f5af6b9d219e347182d3e5e2d258e02f791"
+    )
+    assert defaults["hermes_grafana_mcp_version"] == "2.5.0"
+    assert defaults["hermes_grafana_mcp_sha256"] == (
+        "2a511da7c2dd27ee734b4d65aae86b13551dbbdc2507554575cc6a4b8fe0643c"
+    )
+    assert "hermes_grafana_mcp_token_file" not in defaults
+
+
+def test_mcp_playbooks_remain_opt_in():
+    normal = (ANSIBLE / "playbook.yml").read_text()
+    main = (ROLE / "tasks/main.yml").read_text()
+    for name in ("hermes-flux-mcp.yml", "hermes-grafana-mcp.yml"):
+        play = yaml.safe_load((ANSIBLE / name).read_text())
+        assert len(play) == 1 and play[0]["hosts"] == "control"
+        assert name not in normal
+    assert "flux-mcp" not in main
+    assert "grafana-mcp" not in main
