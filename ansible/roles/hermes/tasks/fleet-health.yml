@@ -7,6 +7,7 @@
     fail_msg: Set hermes_private_operations_dir to the protected AgenticHomelab/homelab-secrets operations/hermes checkout.
   tags:
     - truenas-readonly-monitor
+    - flux-mcp-nightly-prompt
 
 - name: Require the intended host and operator review before apply
   ansible.builtin.assert:
@@ -16,6 +17,7 @@
     fail_msg: Operator review of the exact behavior-changing source is required before apply.
   tags:
     - truenas-readonly-monitor
+    - flux-mcp-nightly-prompt
 
 - name: Create native fleet skill directory
   ansible.builtin.file:
@@ -46,6 +48,7 @@
     mode: "0750"
   tags:
     - truenas-readonly-monitor
+    - flux-mcp-nightly-prompt
 
 - name: Install source-controlled native job prompts
   ansible.builtin.copy:
@@ -78,3 +81,12 @@
     mode: "0640"
   tags:
     - truenas-readonly-monitor
+
+- name: Install only the Talos nightly health prompt for Flux MCP
+  ansible.builtin.copy:
+    src: "{{ hermes_private_operations_dir }}/fleet-health/talos-nightly-health.md"
+    dest: /home/hermes/.hermes/fleet-health/talos-nightly-health.md
+    mode: "0640"
+  tags:
+    - never
+    - flux-mcp-nightly-prompt

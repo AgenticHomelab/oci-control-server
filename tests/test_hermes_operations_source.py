@@ -54,10 +54,18 @@ def test_truenas_readonly_monitor_selects_only_approved_tasks():
         if "truenas-readonly-monitor" in task.get("tags", [])
     ]
     assert selected_role_tasks
-    assert all(
-        task["tags"] == ["truenas-readonly-monitor"]
-        for task in selected_role_tasks
-    )
+    shared_selector_tasks = {
+        "Require explicit private Hermes operations source",
+        "Require the intended host and operator review before apply",
+        "Create fleet prompt directory",
+    }
+    for task in selected_role_tasks:
+        expected_tags = (
+            ["truenas-readonly-monitor", "flux-mcp-nightly-prompt"]
+            if task["name"] in shared_selector_tasks
+            else ["truenas-readonly-monitor"]
+        )
+        assert task["tags"] == expected_tags
 
     assert task_names == [
         "Require explicit private Hermes operations source",
@@ -114,6 +122,79 @@ def test_truenas_readonly_monitor_selects_only_approved_tasks():
     assert default_task_names.count("Install the Talos native-health reference") == 1
 
 
+def test_flux_mcp_nightly_prompt_selector_is_documented():
+    contract = " ".join((ROOT / "docs/hermes-operations-source.md").read_text().split())
+    for clause in (
+        "### Narrow Flux MCP nightly health prompt selector",
+        "--tags flux-mcp-nightly-prompt",
+        "copies only the existing `talos-nightly-health.md` prompt",
+        "excludes shared skills and all other prompts",
+        "does not change any native job record or schedule",
+    ):
+        assert clause in contract
+
+
+def test_flux_mcp_nightly_prompt_selector_is_prompt_only():
+    command = [
+        "ansible-playbook",
+        "-i", "inventory.ini.example",
+        "-c", "local",
+        "--limit", "control-01",
+    ]
+    result = subprocess.run(
+        [
+            *command,
+            "--tags", "flux-mcp-nightly-prompt",
+            "hermes-fleet-health.yml",
+            "--list-tasks",
+        ],
+        cwd=ANSIBLE,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    task_names = _listed_task_names(result.stdout)
+    assert task_names == [
+        "Require explicit private Hermes operations source",
+        "Require the intended host and operator review before apply",
+        "Create fleet prompt directory",
+        "Install only the Talos nightly health prompt for Flux MCP",
+    ]
+
+    role_tasks = yaml.safe_load((ROLE / "tasks/fleet-health.yml").read_text())
+    selected = [task for task in role_tasks if "flux-mcp-nightly-prompt" in task.get("tags", [])]
+    assert [task["name"] for task in selected] == task_names
+    by_name = {task["name"]: task for task in selected}
+    prompt_task = by_name["Install only the Talos nightly health prompt for Flux MCP"]
+    assert prompt_task["ansible.builtin.copy"] == {
+        "src": "{{ hermes_private_operations_dir }}/fleet-health/talos-nightly-health.md",
+        "dest": "/home/hermes/.hermes/fleet-health/talos-nightly-health.md",
+        "mode": "0640",
+    }
+    assert prompt_task.get("tags") == ["never", "flux-mcp-nightly-prompt"]
+    assert "Install native fleet policy skill" not in task_names
+    assert "Install only the TrueNAS daily health prompt" not in task_names
+    assert "Install source-controlled native job prompts" not in task_names
+
+    host_result = subprocess.run(
+        [
+            *command,
+            "--tags", "flux-mcp-nightly-prompt",
+            "hermes-fleet-health.yml",
+            "--list-hosts",
+        ],
+        cwd=ANSIBLE,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    listed_hosts = [
+        line.strip()
+        for line in host_result.stdout.splitlines()
+        if line.startswith("      ") and line.strip()
+    ]
+    assert listed_hosts == ["control-01"]
+
 
 def test_truenas_selector_tasks_use_only_the_scoped_tag():
     tasks = yaml.safe_load((ROLE / "tasks/fleet-health.yml").read_text())
@@ -123,10 +204,18 @@ def test_truenas_selector_tasks_use_only_the_scoped_tag():
     ]
 
     assert selected
-    assert all(
-        task["tags"] == ["truenas-readonly-monitor"]
-        for task in selected
-    )
+    shared_selector_tasks = {
+        "Require explicit private Hermes operations source",
+        "Require the intended host and operator review before apply",
+        "Create fleet prompt directory",
+    }
+    for task in selected:
+        expected_tags = (
+            ["truenas-readonly-monitor", "flux-mcp-nightly-prompt"]
+            if task["name"] in shared_selector_tasks
+            else ["truenas-readonly-monitor"]
+        )
+        assert task["tags"] == expected_tags
     assert [task["name"] for task in selected] == [
         "Require explicit private Hermes operations source",
         "Require the intended host and operator review before apply",
