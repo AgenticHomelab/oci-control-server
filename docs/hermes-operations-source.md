@@ -46,6 +46,21 @@ source files only: it never creates, updates, or deletes native job records and
 never edits native job schedules. Job registration, identity and scheduling
 remain owned by Hermes's existing native scheduler.
 
+### Narrow Flux MCP nightly health prompt selector
+
+For an approved source update to the existing `talos-nightly-health` prompt, use
+`hermes-fleet-health.yml` with `--limit control-01 --tags
+flux-mcp-nightly-prompt`. This selector includes the private-source and apply-review
+assertions, the prompt directory, and a task that copies only the existing
+`talos-nightly-health.md` prompt. It excludes shared skills and all other
+prompts, including the TrueNAS prompt and the generic prompt loop, as well as
+Talos reference installation. The selector only installs the
+source file; it does not change any native job record or schedule. Update the
+registered prompt separately through Hermes's native scheduler, using the exact
+installed file and verifying all stable job fields. Use the existing job's
+normal scheduled execution for cron-context acceptance; do not create a test job
+or change its schedule.
+
 - `hermes-operational-access.yml`: existing scoped native administrator
   configuration and approved operational skills.
 - `hermes-omni-key-renewal.yml`: staged native Omni key renewal helper/timer.
