@@ -137,14 +137,57 @@ omni_ciphertext="${work_directory}/$(basename "${latest_omni_archive}").age"
 upload_and_verify "${omni_ciphertext}" \
     "omni/$(date --utc +%Y/%m)/$(basename "${omni_ciphertext}" .age)"
 
-# Hermes creates the native ZIP, including online SQLite snapshots.
-hermes_stage="$(runuser --user hermes -- mktemp --directory --tmpdir="${HERMES_STAGING_DIRECTORY}")"
-hermes_archive="${hermes_stage}/hermes-backup-$(date --utc +%Y%m%dT%H%M%S)-$(basename "${hermes_stage}").zip"
-runuser --user hermes -- env HOME=/home/hermes HERMES_HOME=/home/hermes/.hermes \
-    TMPDIR="${hermes_stage}" HERMES_DISABLE_LAZY_INSTALLS=1 \
-    /home/hermes/.local/bin/hermes backup --output "${hermes_archive}" --keep 0
-[[ -s "${hermes_archive}" ]]
-unzip -tqq "${hermes_archive}" >/dev/null
+# Hermes owns native ZIP creation and SQLite snapshots. Retry only that bounded stage;
+# each attempt gets a new Hermes-owned directory and output path.
+create_hermes_archive() {
+    local attempt=1 hermes_status failure_status failure_reason
+    local -a hermes_command
+
+    while (( attempt <= 2 )); do
+        hermes_stage="$(runuser --user hermes -- mktemp --directory --tmpdir="${HERMES_STAGING_DIRECTORY}")"
+        hermes_archive="${hermes_stage}/hermes-backup-$(date --utc +%Y%m%dT%H%M%S)-$(basename "${hermes_stage}").zip"
+        hermes_command=(
+            env
+            HOME=/home/hermes
+            HERMES_HOME=/home/hermes/.hermes
+            "TMPDIR=${hermes_stage}"
+            HERMES_DISABLE_LAZY_INSTALLS=1
+            /home/hermes/.local/bin/hermes
+            backup --output "${hermes_archive}" --keep 0
+        )
+
+        if runuser --user hermes -- "${hermes_command[@]}"; then
+            if [[ ! -s "${hermes_archive}" ]]; then
+                failure_reason="archive is empty"
+                failure_status=1
+            elif ! unzip -tqq "${hermes_archive}" >/dev/null; then
+                failure_reason="ZIP integrity validation failed"
+                failure_status=1
+            elif ! unzip -Z1 "${hermes_archive}" | awk 'END { exit (NR == 0) }'; then
+                failure_reason="archive contains no members"
+                failure_status=1
+            else
+                return 0
+            fi
+        else
+            hermes_status=$?
+            failure_reason="Hermes backup stage returned exit ${hermes_status}"
+            failure_status="${hermes_status}"
+        fi
+
+        rm -rf -- "${hermes_stage}"
+        hermes_stage=""
+        hermes_archive=""
+        if (( attempt == 2 )); then
+            echo "Hermes archive creation failed after two attempts (${failure_reason})" >&2
+            return "${failure_status}"
+        fi
+        echo "Hermes archive attempt ${attempt} failed (${failure_reason}); retrying once with fresh staging." >&2
+        attempt=$((attempt + 1))
+    done
+}
+
+create_hermes_archive
 
 hermes_ciphertext="${work_directory}/$(basename "${hermes_archive}").age"
 "${AGE}" --recipients-file "${RECIPIENT_FILE}" \
