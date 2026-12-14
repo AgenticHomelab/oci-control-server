@@ -44,3 +44,6 @@ id_ed25519
 
 # Python test artifacts
 __pycache__/
+
+# Generated Gemini Web context file
+repo-context.md
