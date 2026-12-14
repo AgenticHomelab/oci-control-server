@@ -18,4 +18,4 @@ jobs:
     uses: AgenticHomelab/.github/.github/workflows/reusable-gemini-sync.yml@main
     with:
       branch_name: ${{ github.ref_name }}
-    secrets: inherit
+    secrets: inherit # pragma: allowlist secret

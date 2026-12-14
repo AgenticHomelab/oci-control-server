@@ -12,4 +12,4 @@ jobs:
     uses: AgenticHomelab/.github/.github/workflows/reusable-gemini-cleanup.yml@main
     with:
       branch_name: ${{ github.event.ref }}
-    secrets: inherit
+    secrets: inherit # pragma: allowlist secret
