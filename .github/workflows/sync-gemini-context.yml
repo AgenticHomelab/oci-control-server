@@ -1,0 +1,21 @@
+name: Sync Gemini Context
+
+on:
+  push:
+    branches:
+      - '**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gemini-sync-${{ github.repository }}-${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    uses: AgenticHomelab/.github/.github/workflows/reusable-gemini-sync.yml@main
+    with:
+      branch_name: ${{ github.ref_name }}
+    secrets: inherit

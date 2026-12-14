@@ -1,0 +1,15 @@
+name: Cleanup Gemini Context
+
+on:
+  delete:
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup:
+    if: github.event.ref_type == 'branch'
+    uses: AgenticHomelab/.github/.github/workflows/reusable-gemini-cleanup.yml@main
+    with:
+      branch_name: ${{ github.event.ref }}
+    secrets: inherit
