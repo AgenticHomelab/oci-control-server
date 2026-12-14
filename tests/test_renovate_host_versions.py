@@ -84,6 +84,16 @@ def test_hermes_uses_only_stable_release_tags():
     ).read_text()
 
 
+def test_python_updates_stay_within_offline_ci_compatibility():
+    config = json.loads((ROOT / "renovate.json").read_text())
+    rules = [
+        rule for rule in config["packageRules"]
+        if rule.get("matchPackageNames") == ["python"]
+    ]
+    assert len(rules) == 1
+    assert rules[0]["allowedVersions"] == "<3.15"
+
+
 def test_opentofu_registry_is_not_silently_switched():
     config = json.loads((ROOT / "renovate.json").read_text())
     assert any(
