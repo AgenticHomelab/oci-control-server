@@ -5,12 +5,23 @@ on:
     branches:
       - '**'
   workflow_dispatch:
+    inputs:
+      sync_all_branches:
+        description: Sync all remote branches to Google Drive (backfill)
+        required: false
+        type: boolean
+        default: false
+      skip_renovate:
+        description: Skip renovate/* branches when syncing all branches
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: gemini-sync-${{ github.repository }}-${{ github.ref_name }}
+  group: gemini-sync-${{ github.repository }}-${{ inputs.sync_all_branches == true && 'all-branches' || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -18,4 +29,6 @@ jobs:
     uses: AgenticHomelab/.github/.github/workflows/reusable-gemini-sync.yml@main
     with:
       branch_name: ${{ github.ref_name }}
+      sync_all_branches: ${{ inputs.sync_all_branches == true }}
+      skip_renovate: ${{ inputs.skip_renovate != false }}
     secrets: inherit # pragma: allowlist secret
