@@ -13,9 +13,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: hermes-matrix-compat-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   native-crypto:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -46,9 +50,12 @@ jobs:
              tests/gateway/test_matrix_direct_key_delivery.py
       - name: Install native Matrix crypto without unrelated Hermes dependency graph
         shell: bash
+        env:
+          # ubuntu-26.04 ships CMake >= 4.0, which rejects libolm's legacy cmake_minimum_required.
+          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
         run: |
           set -euo pipefail
-          python -m pip install --disable-pip-version-check 'mautrix[encryption]==0.21.1' pytest pytest-asyncio
+          python -m pip install --disable-pip-version-check 'mautrix[encryption]==0.21.1' pytest==9.2.0 pytest-asyncio==1.5.0
           python -c 'import mautrix.crypto, olm'
       - name: Run isolated real-crypto regressions
         shell: bash
