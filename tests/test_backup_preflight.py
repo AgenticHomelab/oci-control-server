@@ -2,19 +2,25 @@
 
 import importlib.machinery
 import importlib.util
+import hashlib
 import json
+import shlex
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import tarfile
 import tempfile
+import textwrap
 import unittest
+import zipfile
 from unittest.mock import patch
 
 import yaml
 from jinja2 import Environment
 
 ROOT = Path(__file__).resolve().parents[1]
+TEMPLATE = ROOT / "ansible/roles/omni/templates/omni-offsite-backup.j2"
 
 
 def ansible_bool(value):
@@ -213,6 +219,405 @@ class ControlHealthMonitoringTest(unittest.TestCase):
             "Configure edge services",
         ):
             self.assertNotIn(task, output)
+
+
+class HermesOffsiteBackupRetryTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="hermes-offsite-retry-")
+        self.root = Path(self.temp.name)
+        self.bin = self.root / "bin"
+        self.bin.mkdir()
+        self.offsite_staging = self.root / "offsite-staging"
+        self.hermes_staging = self.root / "hermes-staging"
+        self.omni_backups = self.root / "omni-backups"
+        self.local_backups = self.root / "local-hermes-backups"
+        self.remote = self.root / "remote-objects"
+        for directory in (
+            self.offsite_staging,
+            self.hermes_staging,
+            self.omni_backups,
+            self.local_backups,
+            self.remote,
+        ):
+            directory.mkdir(mode=0o700)
+
+        self.recipient = self.root / "backup-age-recipient"
+        self.recipient.write_text("synthetic-recipient-not-a-key\n", encoding="utf-8")
+        self.plan = self.root / "hermes-plan.json"
+        self.hermes_log = self.root / "hermes-attempts.jsonl"
+        self.age_log = self.root / "age-calls.jsonl"
+        self.oci_log = self.root / "oci-calls.jsonl"
+        self._write_omni_archive()
+        self._install_command_stubs()
+        self._render_script()
+
+        self.env = os.environ.copy()
+        self.env.update(
+            {
+                "PATH": f"{self.bin}:{os.environ['PATH']}",
+                "FAKE_HERMES_PLAN": str(self.plan),
+                "FAKE_HERMES_LOG": str(self.hermes_log),
+                "FAKE_AGE_LOG": str(self.age_log),
+                "FAKE_OCI_LOG": str(self.oci_log),
+                "FAKE_REMOTE": str(self.remote),
+            }
+        )
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def _render_script(self):
+        environment = Environment()
+        environment.filters["quote"] = shlex.quote
+        rendered = environment.from_string(TEMPLATE.read_text(encoding="utf-8")).render(
+            omni_offsite_backup_target="oci",
+            truenas_backup_bucket="unused-test-bucket",
+            omni_offsite_backup_bucket="test-bucket",
+            omni_offsite_backup_namespace="test-namespace",
+            omni_offsite_backup_region="test-region",
+            hermes_offsite_snapshot_local_retention=2,
+        )
+        substitutions = {
+            "/opt/oci-cli/bin/oci": self.bin / "oci",
+            "/usr/bin/age": self.bin / "age",
+            "/etc/oci-control-server/backup-age-recipient": self.recipient,
+            "/opt/omni/backups": self.omni_backups,
+            "/var/lib/oci-control-server/offsite-staging": self.offsite_staging,
+            "/home/hermes/.hermes/backups/offsite": self.local_backups,
+            "/var/lib/oci-control-server-hermes-staging": self.hermes_staging,
+            "/home/hermes/.local/bin/hermes": self.bin / "hermes",
+        }
+        for original, replacement in substitutions.items():
+            rendered = rendered.replace(original, str(replacement))
+        self.script = self.root / "omni-offsite-backup"
+        self.script.write_text(rendered, encoding="utf-8")
+        self.script.chmod(0o700)
+        syntax = subprocess.run(
+            ["bash", "-n", str(self.script)], capture_output=True, text=True, check=False
+        )
+        self.assertEqual(syntax.returncode, 0, syntax.stderr)
+
+    def _write_executable(self, path, content):
+        path.write_text(textwrap.dedent(content), encoding="utf-8")
+        path.chmod(0o700)
+
+    def _install_command_stubs(self):
+        self._write_executable(
+            self.bin / "runuser",
+            """\
+            #!/bin/sh
+            if [ "$1" = "--user" ]; then
+                shift 3
+            fi
+            "$@"
+            """,
+        )
+        self._write_executable(
+            self.bin / "etcdctl",
+            """\
+            #!/bin/sh
+            exit 0
+            """,
+        )
+        self._write_executable(
+            self.bin / "sqlite3",
+            """\
+            #!/bin/sh
+            printf 'ok\\n'
+            """,
+        )
+        self._write_executable(
+            self.bin / "sleep",
+            """\
+            #!/bin/sh
+            exit 0
+            """,
+        )
+        self._write_executable(
+            self.bin / "age",
+            """\
+            #!/usr/bin/env python3
+            import json
+            import os
+            from pathlib import Path
+            import shutil
+            import sys
+
+            args = sys.argv[1:]
+            source = Path(args[-1])
+            output = Path(args[args.index("--output") + 1])
+            output.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, output)
+            with Path(os.environ["FAKE_AGE_LOG"]).open("a", encoding="utf-8") as log:
+                log.write(json.dumps({"source": str(source), "output": str(output)}) + "\\n")
+            """,
+        )
+        self._write_executable(
+            self.bin / "oci",
+            """\
+            #!/usr/bin/env python3
+            import json
+            import os
+            from pathlib import Path
+            import shutil
+            import sys
+
+            args = sys.argv[1:]
+            operation = args[args.index("object") + 1]
+            name = args[args.index("--name") + 1]
+            file_arg = Path(args[args.index("--file") + 1])
+            remote = Path(os.environ["FAKE_REMOTE"]) / name.replace("/", "__")
+            remote.parent.mkdir(parents=True, exist_ok=True)
+            if operation == "put":
+                shutil.copyfile(file_arg, remote)
+            elif operation == "get":
+                shutil.copyfile(remote, file_arg)
+                corrupt_prefix = os.environ.get("FAKE_OCI_CORRUPT_PREFIX", "")
+                if corrupt_prefix and name.startswith(corrupt_prefix):
+                    with file_arg.open("ab") as retrieved:
+                        retrieved.write(b"corrupt-readback")
+            else:
+                raise SystemExit(f"unexpected OCI operation: {operation}")
+            with Path(os.environ["FAKE_OCI_LOG"]).open("a", encoding="utf-8") as log:
+                log.write(json.dumps({"operation": operation, "name": name}) + "\\n")
+            """,
+        )
+        self._write_executable(
+            self.bin / "hermes",
+            """\
+            #!/usr/bin/env python3
+            import json
+            import os
+            from pathlib import Path
+            import sys
+            import zipfile
+
+            plan = json.loads(Path(os.environ["FAKE_HERMES_PLAN"]).read_text(encoding="utf-8"))
+            log_path = Path(os.environ["FAKE_HERMES_LOG"])
+            records = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines()] if log_path.exists() else []
+            index = len(records)
+            item = plan[index]
+            args = sys.argv[1:]
+            archive = Path(args[args.index("--output") + 1])
+            previous_exists = Path(records[-1]["archive"]).exists() if records else False
+            archive.parent.mkdir(parents=True, exist_ok=True)
+            kind = item.get("archive", "valid")
+            if kind == "valid":
+                with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as output:
+                    output.writestr("config.yaml", "model: synthetic\\n")
+            elif kind == "empty":
+                with zipfile.ZipFile(archive, "w"):
+                    pass
+            elif kind == "corrupt":
+                archive.write_bytes(b"not a ZIP archive")
+            elif kind == "partial":
+                archive.write_bytes(b"partial Hermes output")
+            else:
+                raise SystemExit(f"unknown fake archive kind: {kind}")
+            record = {
+                "archive": str(archive),
+                "stage": str(archive.parent),
+                "previous_archive_exists": previous_exists,
+                "exit": item["exit"],
+                "kind": kind,
+            }
+            with log_path.open("a", encoding="utf-8") as log:
+                log.write(json.dumps(record) + "\\n")
+            if item["exit"]:
+                print(f"synthetic Hermes failure {item['exit']}", file=sys.stderr)
+            raise SystemExit(item["exit"])
+            """,
+        )
+
+    def _write_omni_archive(self):
+        contents = {
+            "omni-etcd.snapshot": b"synthetic etcd snapshot",
+            "omni-sqlite.db": b"synthetic sqlite snapshot",
+        }
+        source = self.root / "omni-input"
+        source.mkdir()
+        for name, payload in contents.items():
+            (source / name).write_bytes(payload)
+        checksums = "".join(
+            f"{hashlib.sha256(payload).hexdigest()}  {name}\n"
+            for name, payload in contents.items()
+        )
+        (source / "SHA256SUMS").write_text(checksums, encoding="utf-8")
+        archive = self.omni_backups / "omni-backup-20261206T000000Z.tar.gz"
+        with tarfile.open(archive, "w:gz") as output:
+            for item in source.iterdir():
+                output.add(item, arcname=item.name)
+
+    def _set_hermes_plan(self, attempts):
+        self.plan.write_text(json.dumps(attempts), encoding="utf-8")
+
+    def _run(self, *, extra_env=None):
+        env = self.env.copy()
+        env.update(extra_env or {})
+        return subprocess.run(
+            ["bash", str(self.script)],
+            cwd=self.root,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+
+    @staticmethod
+    def _records(path):
+        if not path.exists():
+            return []
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+    def test_successful_first_attempt_validates_uploads_and_applies_retention(self):
+        self._set_hermes_plan([{"exit": 0, "archive": "valid"}])
+        old = []
+        for index in range(3):
+            archive = self.local_backups / f"hermes-backup-old-{index}.zip"
+            archive.write_bytes(f"old-{index}".encode())
+            os.utime(archive, (1_700_000_000 + index, 1_700_000_000 + index))
+            old.append(archive)
+
+        result = self._run()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        attempts = self._records(self.hermes_log)
+        self.assertEqual(len(attempts), 1)
+        self.assertTrue(zipfile.is_zipfile(self.local_backups / Path(attempts[0]["archive"]).name))
+        hermes_uploads = [
+            row for row in self._records(self.oci_log)
+            if row["operation"] == "put" and row["name"].startswith("hermes/")
+        ]
+        self.assertEqual(len(hermes_uploads), 1)
+        hermes_operations = [
+            row["operation"] for row in self._records(self.oci_log)
+            if row["name"].startswith("hermes/")
+        ]
+        self.assertEqual(hermes_operations, ["put", "get"])
+        omni_operations = [
+            row["operation"] for row in self._records(self.oci_log)
+            if row["name"].startswith("omni/")
+        ]
+        self.assertEqual(omni_operations, ["put", "get"])
+        self.assertEqual(len(self._records(self.age_log)), 2)
+        local_archives = sorted(self.local_backups.glob("hermes-backup-*.zip"))
+        self.assertEqual(len(local_archives), 2)
+        self.assertTrue(old[2].exists())
+        self.assertFalse(old[0].exists())
+        self.assertFalse(old[1].exists())
+        self.assertEqual(list(self.hermes_staging.iterdir()), [])
+        self.assertEqual(list(self.offsite_staging.iterdir()), [])
+
+    def test_failed_first_attempt_retries_once_with_fresh_staging(self):
+        self._set_hermes_plan(
+            [{"exit": 7, "archive": "partial"}, {"exit": 0, "archive": "valid"}]
+        )
+
+        result = self._run()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        attempts = self._records(self.hermes_log)
+        self.assertEqual(len(attempts), 2)
+        self.assertNotEqual(attempts[0]["stage"], attempts[1]["stage"])
+        self.assertNotEqual(attempts[0]["archive"], attempts[1]["archive"])
+        self.assertFalse(attempts[1]["previous_archive_exists"])
+        self.assertIn("retrying once with fresh staging", result.stderr)
+        hermes_uploads = [
+            row for row in self._records(self.oci_log)
+            if row["operation"] == "put" and row["name"].startswith("hermes/")
+        ]
+        self.assertEqual(len(hermes_uploads), 1)
+        self.assertTrue(zipfile.is_zipfile(next(self.local_backups.glob("hermes-backup-*.zip"))))
+
+    def test_invalid_first_archive_retries_and_publishes_only_valid_second(self):
+        self._set_hermes_plan(
+            [{"exit": 0, "archive": "corrupt"}, {"exit": 0, "archive": "valid"}]
+        )
+
+        result = self._run()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        attempts = self._records(self.hermes_log)
+        self.assertEqual(len(attempts), 2)
+        self.assertFalse(attempts[1]["previous_archive_exists"])
+        self.assertIn("ZIP integrity validation failed", result.stderr)
+        hermes_age_inputs = [
+            row for row in self._records(self.age_log)
+            if Path(row["source"]).name.startswith("hermes-backup-")
+        ]
+        self.assertEqual(len(hermes_age_inputs), 1)
+        self.assertTrue(zipfile.is_zipfile(next(self.local_backups.glob("hermes-backup-*.zip"))))
+
+    def test_two_native_failures_return_second_hermes_exit_status_without_hermes_upload(self):
+        self._set_hermes_plan(
+            [{"exit": 7, "archive": "partial"}, {"exit": 23, "archive": "partial"}]
+        )
+
+        result = self._run()
+
+        self.assertEqual(result.returncode, 23, result.stderr)
+        attempts = self._records(self.hermes_log)
+        self.assertEqual(len(attempts), 2)
+        self.assertFalse(attempts[1]["previous_archive_exists"])
+        self.assertIn("failed after two attempts", result.stderr)
+        hermes_uploads = [
+            row for row in self._records(self.oci_log)
+            if row["operation"] == "put" and row["name"].startswith("hermes/")
+        ]
+        self.assertEqual(hermes_uploads, [])
+        self.assertEqual(list(self.local_backups.glob("hermes-backup-*.zip")), [])
+        self.assertEqual(list(self.hermes_staging.iterdir()), [])
+        self.assertEqual(list(self.offsite_staging.iterdir()), [])
+
+    def test_empty_and_invalid_archives_are_rejected_before_encryption_or_upload(self):
+        for kind in ("empty", "corrupt"):
+            with self.subTest(kind=kind):
+                for path in (self.hermes_log, self.age_log, self.oci_log):
+                    path.unlink(missing_ok=True)
+                for path in self.hermes_staging.iterdir():
+                    if path.is_dir():
+                        shutil.rmtree(path)
+                    else:
+                        path.unlink()
+                self._set_hermes_plan(
+                    [{"exit": 0, "archive": kind}, {"exit": 0, "archive": kind}]
+                )
+
+                result = self._run()
+
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertEqual(len(self._records(self.hermes_log)), 2)
+                self.assertIn("retrying once with fresh staging", result.stderr)
+                self.assertIn("failed after two attempts", result.stderr)
+                self.assertEqual(
+                    [row for row in self._records(self.age_log)
+                     if Path(row["source"]).name.startswith("hermes-backup-")],
+                    [],
+                )
+                self.assertEqual(
+                    [row for row in self._records(self.oci_log)
+                     if row["operation"] == "put" and row["name"].startswith("hermes/")],
+                    [],
+                )
+                self.assertEqual(list(self.local_backups.glob("hermes-backup-*.zip")), [])
+                self.assertEqual(list(self.hermes_staging.iterdir()), [])
+                self.assertEqual(list(self.offsite_staging.iterdir()), [])
+
+    def test_hermes_remote_checksum_mismatch_still_fails_without_local_publication(self):
+        self._set_hermes_plan([{"exit": 0, "archive": "valid"}])
+        old = self.local_backups / "hermes-backup-old.zip"
+        old.write_bytes(b"preserve prior local point")
+
+        result = self._run(extra_env={"FAKE_OCI_CORRUPT_PREFIX": "hermes/"})
+
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Failed to upload and verify hermes/", result.stderr)
+        self.assertEqual(len(self._records(self.hermes_log)), 1)
+        self.assertEqual(list(self.local_backups.iterdir()), [old])
+        self.assertTrue(old.exists())
+        self.assertEqual(list(self.hermes_staging.iterdir()), [])
+        self.assertEqual(list(self.offsite_staging.iterdir()), [])
 
 
 if __name__ == "__main__":
