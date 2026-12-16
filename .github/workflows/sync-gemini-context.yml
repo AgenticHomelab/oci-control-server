@@ -26,9 +26,11 @@ concurrency:
 
 jobs:
   sync:
-    uses: AgenticHomelab/.github/.github/workflows/reusable-gemini-sync.yml@main
+    uses: AgenticHomelab/.github/.github/workflows/reusable-gemini-sync.yml@3f7ae05ec8f9b751a6e37a67f0c54a324c24b542 # main (2026-12-14)
     with:
       branch_name: ${{ github.ref_name }}
       sync_all_branches: ${{ inputs.sync_all_branches == true }}
       skip_renovate: ${{ inputs.skip_renovate != false }}
-    secrets: inherit # pragma: allowlist secret
+    secrets:
+      GDRIVE_SA_JSON: ${{ secrets.GDRIVE_SA_JSON }}
+      GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}

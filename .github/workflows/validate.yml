@@ -8,9 +8,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: oci-validate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   offline:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -35,8 +39,8 @@ jobs:
           "$RUNNER_TEMP/public-venv/bin/pip" install \
             -r requirements-test.txt \
             -r tests/requirements-eso-iam.txt \
-            ansible-core==2.21.4 \
-            ansible-lint
+            ansible-core==2.22.1 \
+            ansible-lint==26.11.1
       - name: Validate OpenTofu without production backend
         env:
           TF_IN_AUTOMATION: '1'

@@ -13,7 +13,16 @@ test ! -e "$candidate/.git"
 test ! -d "$candidate/terraform/.terraform"
 
 mkdir -p "$RUNNER_TEMP/public-tools"
-GOBIN="$RUNNER_TEMP/public-tools" go install github.com/zricethezav/gitleaks/v8@v8.24.2
+GITLEAKS_VERSION="8.30.1"
+GITLEAKS_ARCHIVE_SHA256="551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb" # pragma: allowlist secret
+gitleaks_archive="$RUNNER_TEMP/gitleaks.tar.gz"
+curl --fail --silent --show-error --location \
+  --proto '=https' --tlsv1.2 \
+  "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+  --output "$gitleaks_archive"
+printf '%s  %s\n' "$GITLEAKS_ARCHIVE_SHA256" "$gitleaks_archive" | sha256sum --check --status
+tar --extract --gzip --file "$gitleaks_archive" --directory "$RUNNER_TEMP/public-tools" gitleaks
+chmod 0755 "$RUNNER_TEMP/public-tools/gitleaks"
 "$venv/bin/pip" install --disable-pip-version-check detect-secrets==1.5.0
 
 cd "$candidate"
