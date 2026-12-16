@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - '**'
+      - '!renovate/**'
   workflow_dispatch:
     inputs:
       sync_all_branches:
@@ -29,6 +30,7 @@ jobs:
     uses: AgenticHomelab/.github/.github/workflows/reusable-gemini-sync.yml@3f7ae05ec8f9b751a6e37a67f0c54a324c24b542 # main (2026-12-14)
     with:
       branch_name: ${{ github.ref_name }}
+      repomix_ignore: '**/.terraform.lock.hcl,publication/reviewed-scanner-exceptions.json'
       sync_all_branches: ${{ inputs.sync_all_branches == true }}
       skip_renovate: ${{ inputs.skip_renovate != false }}
     secrets:
