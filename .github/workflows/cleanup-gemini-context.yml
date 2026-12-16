@@ -9,7 +9,7 @@ permissions:
 jobs:
   cleanup:
     if: github.event.ref_type == 'branch'
-    uses: AgenticHomelab/.github/.github/workflows/reusable-gemini-cleanup.yml@3f7ae05ec8f9b751a6e37a67f0c54a324c24b542 # main (2026-12-14)
+    uses: AgenticHomelab/.github/.github/workflows/reusable-gemini-cleanup.yml@20d9fedd00e4fb9a1fa6970c5449ed3b8b5ca93c # main (2026-12-16)
     with:
       branch_name: ${{ github.event.ref }}
     secrets:
