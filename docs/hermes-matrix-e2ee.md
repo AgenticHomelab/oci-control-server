@@ -46,8 +46,8 @@ homeserver I/O; they are not a live Matrix acceptance test.
   --no-gateway-restart` to retain original edits and defer gateway restarts
   until Ansible has installed the reviewed source overlay. Do not run the
   updater with a different stash/restart policy manually.
-- The adapter patch is approved **only for Hermes v0.23.4**.
-  `ansible/roles/hermes/files/matrix/adapter-v0.23.4.patch` applies to that
+- The adapter patch is approved **only for Hermes v1.0.6**.
+  `ansible/roles/hermes/files/matrix/adapter-v1.0.6.patch` applies to that
   version's exact upstream source. New Hermes release PRs must rebase and
   review the patch and run native crypto regression tests again; the overlay
   play refuses an unreviewed later release.

@@ -40,6 +40,7 @@
   ansible.builtin.assert:
     that:
       - hermes_local_release_revision.rc == 0
+      - hermes_local_release_revision.stdout | trim == 'bfc3c81caa2837c53baa6930c3c9a458b1c0acc0'
       - hermes_installed_revision.stdout | trim == hermes_local_release_revision.stdout | trim
     fail_msg: >-
       Installed Hermes does not match the reviewed stable release
