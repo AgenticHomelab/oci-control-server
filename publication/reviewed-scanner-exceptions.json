@@ -343,19 +343,19 @@
         {
           "tool": "detect-secrets",
           "rule": "Private Key",
-          "line": 202
+          "line": 203
         },
         {
           "tool": "detect-secrets",
           "rule": "Private Key",
-          "line": 203
+          "line": 204
         }
       ],
       "git_blob_prefix_segments": [
-        "b540",
-        "9613",
-        "23bd",
-        "3544"
+        "0c9d",
+        "7f78",
+        "4b79",
+        "c284"
       ]
     },
     "tests/test_talos_secrets_bootstrap.py": {
