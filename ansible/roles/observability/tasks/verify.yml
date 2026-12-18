@@ -16,11 +16,25 @@
 # evaluates authentication. The drop-in is the runtime source of truth because
 # grafana_tailnet_hostname is not loaded by observability.yml.
 - name: Resolve the Host header Grafana enforces on loopback requests
+  vars:
+    observability_grafana_dropin_text: >-
+      {{ (grafana_tailnet_url_dropin_content.content | b64decode)
+         if grafana_tailnet_url_dropin.stat.exists else '' }}
+    # Backslash-free patterns avoid escaping drift between YAML, Jinja and
+    # Ansible. regex_findall returns [] on a non-match, so a missing domain
+    # resolves to '' and reaches the fail-closed assert instead of crashing.
+    observability_grafana_dropin_domain: >-
+      {{ observability_grafana_dropin_text
+         | ansible.builtin.regex_findall('(?m)^ *Environment="?GF_SERVER_DOMAIN=([A-Za-z0-9.-]+)')
+         | first | default('') }}
+    observability_grafana_dropin_root_url_host: >-
+      {{ observability_grafana_dropin_text
+         | ansible.builtin.regex_findall('(?m)^ *Environment="?GF_SERVER_ROOT_URL=https?://([A-Za-z0-9.-]+)')
+         | first | default('') }}
   ansible.builtin.set_fact:
     observability_grafana_enforced_host: >-
-      {{ ((grafana_tailnet_url_dropin_content.content | b64decode
-           | regex_search('(?m)^Environment="GF_SERVER_DOMAIN=([^"]+)"', '\\1')
-           | default([], true) | first | default(''))
+      {{ (observability_grafana_dropin_domain
+          or observability_grafana_dropin_root_url_host
           or (grafana_tailnet_hostname | default('')))
          if grafana_tailnet_url_dropin.stat.exists else 'localhost' }}
 
