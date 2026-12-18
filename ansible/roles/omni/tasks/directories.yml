@@ -21,3 +21,43 @@
       mode: "0750"
     - path: /opt/omni/backups
       mode: "0700"
+
+- name: Generate the Omni embedded etcd client key once
+  ansible.builtin.shell:
+    cmd: >-
+      umask 077 &&
+      openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048
+      -out /opt/omni/secrets/embedded-etcd.key
+    creates: /opt/omni/secrets/embedded-etcd.key
+  no_log: true
+  when: omni_runtime_enabled | bool
+
+- name: Generate the Omni embedded etcd certificate once
+  ansible.builtin.shell:
+    cmd: >-
+      umask 077 &&
+      openssl req -x509 -new -sha256 -days 3650
+      -key /opt/omni/secrets/embedded-etcd.key
+      -out /opt/omni/secrets/embedded-etcd.crt
+      -subj /CN=omni-embedded-etcd
+      -addext subjectAltName=IP:127.0.0.1,DNS:localhost
+      -addext extendedKeyUsage=serverAuth,clientAuth
+    creates: /opt/omni/secrets/embedded-etcd.crt
+  no_log: true
+  when: omni_runtime_enabled | bool
+
+- name: Protect the Omni embedded etcd key
+  ansible.builtin.file:
+    path: /opt/omni/secrets/embedded-etcd.key
+    owner: root
+    group: root
+    mode: "0600"
+  when: omni_runtime_enabled | bool
+
+- name: Set the Omni embedded etcd certificate mode
+  ansible.builtin.file:
+    path: /opt/omni/secrets/embedded-etcd.crt
+    owner: root
+    group: root
+    mode: "0644"
+  when: omni_runtime_enabled | bool
