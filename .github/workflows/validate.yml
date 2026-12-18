@@ -84,7 +84,8 @@ jobs:
             tests/test_talos_eso_iam.py \
             tests/test_talos_secrets_bootstrap.py \
             tests/test_eso_ci_contract.py \
-            tests/test_renovate_host_versions.py
+            tests/test_renovate_host_versions.py \
+            tests/test_observability_verify.py
       - name: Assemble clean tracked-file scan tree
         run: |
           set -euo pipefail
