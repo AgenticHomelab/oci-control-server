@@ -460,7 +460,7 @@ def test_matrix_e2ee_source_overlay_is_reviewed_and_kept_out_of_normal_updates()
     ast.parse(regressions.read_text())
     assert "test_late_device_receives_current_index_without_history" in regressions.read_text()
 
-    patch = (files / "adapter-v1.0.6.patch").read_text()
+    patch = (files / "adapter-v1.0.7.patch").read_text()
     assert "from plugins.platforms.matrix.adapter_crypto import _CryptoStateStore" in patch
     assert "+                olm = DirectKeyDeliveryMachine" in patch
     assert "-            olm = OlmMachine" in patch
@@ -638,3 +638,11 @@ def test_hermes_release_verification_pins_the_same_commit_as_ci():
     assert 'rev-parse --verify "$ref^{commit}"' in workflow
     assert f'test "$commit" = "{commit}"' in workflow
     assert "describe --tags" not in workflow
+    overlay = (ROLE / "tasks/matrix-overlay-verify.yml").read_text()
+    version = yaml.safe_load((ANSIBLE / "group_vars/all/versions.yml").read_text())["hermes_release_version"]
+    assert f"hermes_release_version == '{version}'" in overlay
+    assert f"adapter-{version}.patch" in workflow
+    [adapter] = re.findall(r"hermes_matrix_adapter_blob.stdout == '([0-9a-f]{40})'", overlay)
+    assert f'git hash-object plugins/platforms/matrix/adapter.py)" = "{adapter}"' in workflow
+    assert f"hermes_before_sha.stdout | trim == '{commit}'" in update
+    assert f"hermes_legacy_patch_blobs.results[0].stdout == '{adapter}'" in update

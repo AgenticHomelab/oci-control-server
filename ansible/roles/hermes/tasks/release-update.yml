@@ -6,7 +6,7 @@
     that:
       - inventory_hostname == 'control-01'
       - hermes_release_version is match('^v[0-9]+\\.[0-9]+\\.[0-9]+$')
-      - hermes_release_version == 'v1.0.6'
+      - hermes_release_version == 'v1.0.7'
     fail_msg: Only a reviewed vX.Y.Z Hermes release on control-01 is supported.
 
 - name: Read Hermes installation source
@@ -115,7 +115,7 @@
          hermes_legacy_patch_blobs.results[0].stdout == '6fa778e1cfbf584f950b627be633a08fbd10a841' and
          hermes_legacy_patch_blobs.results[2].stdout == '18c1e8b16f6e038b8ccf69f61ddd5c137d9a1fa9') or
         ((hermes_checkout_status.stdout_lines | length) == 3 and
-         hermes_before_sha.stdout | trim == 'bfc3c81caa2837c53baa6930c3c9a458b1c0acc0' and
+         hermes_before_sha.stdout | trim == '364f6582025d4c9c85690e1030924699f175b02d' and
          hermes_legacy_patch_blobs.results[0].stdout == '97f6fa7272598b4028bcaa9f943504ee91d14297' and
          hermes_legacy_patch_blobs.results[2].stdout == '18c1e8b16f6e038b8ccf69f61ddd5c137d9a1fa9')
     fail_msg: >-
@@ -173,7 +173,7 @@
 - name: Require the reviewed upstream commit for either tag type
   ansible.builtin.assert:
     that:
-      - hermes_expected_sha == 'bfc3c81caa2837c53baa6930c3c9a458b1c0acc0'
+      - hermes_expected_sha == '364f6582025d4c9c85690e1030924699f175b02d'
 
 - name: Resolve the target the installed Hermes updater would select
   become_user: hermes

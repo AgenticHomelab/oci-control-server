@@ -39,15 +39,15 @@ jobs:
           ref="refs/tags/$version"
           git -C "$repo" fetch --no-tags --depth=1 https://github.com/NousResearch/hermes-agent.git "$ref:$ref"
           commit="$(git -C "$repo" rev-parse --verify "$ref^{commit}")"
-          test "$commit" = "bfc3c81caa2837c53baa6930c3c9a458b1c0acc0"
+          test "$commit" = "364f6582025d4c9c85690e1030924699f175b02d"
           git -C "$repo" checkout --detach "$commit"
       - name: Verify adapter patch against upstream release
         shell: bash
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/hermes-agent"
-          git apply --check "$GITHUB_WORKSPACE/ansible/roles/hermes/files/matrix/adapter-v1.0.6.patch"
-          git apply "$GITHUB_WORKSPACE/ansible/roles/hermes/files/matrix/adapter-v1.0.6.patch"
+          git apply --check "$GITHUB_WORKSPACE/ansible/roles/hermes/files/matrix/adapter-v1.0.7.patch"
+          git apply "$GITHUB_WORKSPACE/ansible/roles/hermes/files/matrix/adapter-v1.0.7.patch"
           test "$(git hash-object plugins/platforms/matrix/adapter.py)" = "97f6fa7272598b4028bcaa9f943504ee91d14297"
           cp "$GITHUB_WORKSPACE/ansible/roles/hermes/files/matrix/direct_key_delivery.py" \
              plugins/platforms/matrix/direct_key_delivery.py
