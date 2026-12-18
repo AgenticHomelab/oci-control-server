@@ -225,6 +225,7 @@
     mode: "{{ item.mode }}"
   loop:
     - {path: /var/lib/victoriametrics, owner: victoriametrics, group: victoriametrics, mode: "0750"}
+    - {path: /etc/grafana/provisioning/alerting, owner: root, group: grafana, mode: "0750"}
     - {path: /etc/grafana/provisioning/datasources, owner: root, group: grafana, mode: "0750"}
     - {path: /etc/grafana/provisioning/dashboards, owner: root, group: grafana, mode: "0750"}
     - {path: /var/lib/grafana/dashboards, owner: root, group: grafana, mode: "0750"}
@@ -253,6 +254,15 @@
   ansible.builtin.copy:
     src: datasource.yml
     dest: /etc/grafana/provisioning/datasources/control-metrics.yml
+    owner: root
+    group: grafana
+    mode: "0640"
+  notify: Restart observability Grafana
+
+- name: Provision CNPG health alerts against VictoriaMetrics
+  ansible.builtin.template:
+    src: cnpg-alerts.yml.j2
+    dest: /etc/grafana/provisioning/alerting/cnpg.yml
     owner: root
     group: grafana
     mode: "0640"

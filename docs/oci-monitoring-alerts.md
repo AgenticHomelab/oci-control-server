@@ -45,3 +45,6 @@ automatically in response to a metric alert. For any rollback, preserve the
 original remote state and notification topic/subscriber identities; inspect a
 fresh plan before modifying any infrastructure. Record actual live acceptance
 only in its approved private operational location.
+
+[CNPG database alerts](cnpg-alerts.md) use the separate observability
+Ansible role and Grafana's local VictoriaMetrics datasource.

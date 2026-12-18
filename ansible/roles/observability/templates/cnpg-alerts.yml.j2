@@ -1,0 +1,86 @@
+# Managed by the observability role. Use the existing Grafana notification policy.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: talos-cnpg
+    folder: Talos
+    interval: 1m
+    rules:
+{% for ns, size_gib in [('authentik', 30), ('matrix', 50), ('immich', 30)] %}
+{% set scope = 'cluster="talos-home",job="talos/cnpg",namespace="' ~ ns ~ '"' %}
+{% set wal = 'cnpg_collector_pg_wal{' ~ scope ~ ',value="size"}' %}
+{% set ready = 'cnpg_collector_pg_wal_archive_status{' ~ scope ~ ',value="ready"}' %}
+{% set db = 'cnpg_pg_database_size_bytes{' ~ scope ~ '}' %}
+{% set capacity = size_gib * 1073741824 %}
+{% set archiving %}
+max(
+  (cnpg_pg_stat_archiver_last_failed_time{ {{ scope }} } > bool cnpg_pg_stat_archiver_last_archived_time{ {{ scope }} })
+  and on(instance) (cnpg_pg_replication_in_recovery{ {{ scope }} } == 0)
+) + max({{ ready }} > bool 0)
+{% endset %}
+{% set backup %}
+time() - (max(barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{ {{ scope }} }) or vector(0)) > bool 93600
+{% endset %}
+{% set pressure %}
+max({{ wal }} + on(instance) sum by (instance) ({{ db }})) / {{ capacity }} >= bool 0.80
+{% endset %}
+{% set coverage %}
+(count(
+  (cnpg_collector_up{ {{ scope }} } == 1)
+  and on(instance) ({{ wal }} >= 0)
+  and on(instance) ({{ ready }} >= 0)
+  and on(instance) ({{ db }} >= 0)
+) or vector(0)) < bool 3
+{% endset %}
+{% set rules = [
+  ('archive', 'WAL archiving failed or backlogged', 'critical', '5m', archiving),
+  ('backup', 'No successful Barman backup within 26 hours', 'critical', '5m', backup),
+  ('wal', 'WAL occupies at least 50% of declared storage', 'critical', '5m', 'max(' ~ wal ~ ') / ' ~ capacity ~ ' >= bool 0.50'),
+  ('storage', 'Database and WAL bytes reach 80% of declared storage', 'warning', '10m', pressure),
+  ('coverage', 'Fewer than three reporting CNPG instances', 'warning', '10m', coverage)
+] %}
+{% for key, summary, severity, duration, expression in rules %}
+      - uid: cnpg-{{ ns }}-{{ key }}
+        title: "{{ ns }}-postgres — {{ summary }}"
+        condition: B
+        for: {{ duration }}
+        noDataState: Alerting
+        execErrState: Error
+        isPaused: false
+        labels:
+          cluster: talos-home
+          namespace: {{ ns }}
+          cnpg_cluster: {{ ns }}-postgres
+          severity: {{ severity }}
+        annotations:
+          summary: "{{ ns }}-postgres — {{ summary }}"
+        data:
+          - refId: A
+            datasourceUid: control-victoriametrics
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              datasource: {type: prometheus, uid: control-victoriametrics}
+              editorMode: code
+              expr: >-
+                {{ expression | trim | indent(16) }}
+              instant: true
+              range: false
+              intervalMs: 60000
+              maxDataPoints: 600
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange: {from: 0, to: 0}
+            model:
+              refId: B
+              datasource: {type: __expr__, uid: __expr__}
+              type: threshold
+              expression: A
+              conditions:
+                - type: query
+                  query: {params: [B]}
+                  reducer: {type: last, params: []}
+                  evaluator: {type: gt, params: [0]}
+                  operator: {type: and}
+{% endfor %}
+{% endfor %}
