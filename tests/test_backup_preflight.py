@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / "ansible/roles/omni/templates/omni-offsite-backup.j2"
 OMNI_COMPOSE_TEMPLATE = ROOT / "ansible/roles/omni/templates/compose.yaml.j2"
 OMNI_BACKUP_TEMPLATE = ROOT / "ansible/roles/omni/templates/omni-backup.j2"
+OMNI_REPAIR_PLAYBOOK = ROOT / "ansible/omni-embedded-etcd-backup.yml"
 
 
 def ansible_bool(value):
@@ -128,6 +129,16 @@ class OmniEmbeddedEtcdTlsContractTest(unittest.TestCase):
         self.assertIn("--insecure-transport=false", backup)
         self.assertIn('Missing embedded etcd TLS file:', backup)
         self.assertNotIn("readonly ETCD_ENDPOINT=http://127.0.0.1:2379", backup)
+
+    def test_repair_entrypoint_is_scoped_and_reconciles_all_required_layers(self):
+        playbook = OMNI_REPAIR_PLAYBOOK.read_text(encoding="utf-8")
+        self.assertIn("serial: 1", playbook)
+        self.assertIn("inventory_hostname == 'control-01'", playbook)
+        self.assertIn("ansible_play_hosts_all | length == 1", playbook)
+        self.assertIn("omni_embedded_etcd_backup_repair_approved", playbook)
+        for task_file in ("directories", "configuration", "runtime", "backup"):
+            self.assertIn(f"tasks_from: {task_file}", playbook)
+        self.assertNotIn("tasks_from: playbook", playbook)
 
 
 class ControlHealthMonitoringTest(unittest.TestCase):
