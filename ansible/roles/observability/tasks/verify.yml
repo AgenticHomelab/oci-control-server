@@ -4,14 +4,39 @@
     path: /etc/systemd/system/grafana-server.service.d/50-tailnet-url.conf
   register: grafana_tailnet_url_dropin
 
+- name: Read the enforced Grafana tailnet domain drop-in
+  ansible.builtin.slurp:
+    src: /etc/systemd/system/grafana-server.service.d/50-tailnet-url.conf
+  register: grafana_tailnet_url_dropin_content
+  when: grafana_tailnet_url_dropin.stat.exists
+
+# grafana.ini enforces domain=localhost; the tailnet drop-in overrides it with
+# GF_SERVER_DOMAIN. Loopback requests must send the enforced domain as the Host
+# header, otherwise Grafana answers with a 301 domain redirect before it
+# evaluates authentication. The drop-in is the runtime source of truth because
+# grafana_tailnet_hostname is not loaded by observability.yml.
+- name: Resolve the Host header Grafana enforces on loopback requests
+  ansible.builtin.set_fact:
+    observability_grafana_enforced_host: >-
+      {{ ((grafana_tailnet_url_dropin_content.content | b64decode
+           | regex_search('(?m)^Environment="GF_SERVER_DOMAIN=([^"]+)"', '\\1')
+           | default([], true) | first | default(''))
+          or (grafana_tailnet_hostname | default('')))
+         if grafana_tailnet_url_dropin.stat.exists else 'localhost' }}
+
+- name: Require a resolvable enforced Grafana domain
+  ansible.builtin.assert:
+    that:
+      - observability_grafana_enforced_host is match('^[A-Za-z0-9.-]+$')
+    fail_msg: The Grafana tailnet drop-in exists but its GF_SERVER_DOMAIN could not be resolved.
+    quiet: true
+
 - name: Check loopback readiness endpoints
   ansible.builtin.uri:
     url: "{{ item }}"
     headers: >-
-      {{ {'Host': grafana_tailnet_hostname}
-         if (item is search(':3000/') and grafana_tailnet_url_dropin.stat.exists
-             and (grafana_tailnet_hostname | default('') | length > 0))
-         else omit }}
+      {{ {'Host': observability_grafana_enforced_host}
+         if item is search(':3000/') else omit }}
     follow_redirects: none
     return_content: true
     timeout: 5
@@ -29,11 +54,8 @@
 - name: Require unauthenticated Grafana API rejection
   ansible.builtin.uri:
     url: http://127.0.0.1:3000/api/search
-    headers: >-
-      {{ {'Host': grafana_tailnet_hostname}
-         if (grafana_tailnet_url_dropin.stat.exists
-             and (grafana_tailnet_hostname | default('') | length > 0))
-         else omit }}
+    headers:
+      Host: "{{ observability_grafana_enforced_host }}"
     follow_redirects: none
     status_code: 401
     timeout: 5
