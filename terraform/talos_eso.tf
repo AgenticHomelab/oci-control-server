@@ -141,8 +141,9 @@ resource "oci_identity_domains_api_key" "talos_eso" {
   count         = var.talos_eso_enabled ? 1 : 0
   idcs_endpoint = var.hermes_truenas_s3_identity_domain_url
   schemas       = ["urn:ietf:params:scim:schemas:oracle:idcs:apikey"]
-  key           = var.talos_eso_api_signing_public_key_pem
-  description   = "Operator-created Talos ESO API signing public key; private material is managed separately"
+  # Identity Domains returns the public PEM without its final line ending.
+  key         = var.talos_eso_api_signing_public_key_pem == null ? null : chomp(var.talos_eso_api_signing_public_key_pem)
+  description = "Operator-created Talos ESO API signing public key; private material is managed separately"
 
   user {
     ocid  = oci_identity_domains_user.talos_eso[0].ocid

@@ -81,7 +81,8 @@ def test_operator_public_key_only_with_no_private_material_or_file_reads():
     assert key["count"] == "${var.talos_eso_enabled ? 1 : 0}"
     assert key["idcs_endpoint"] == "${var.hermes_truenas_s3_identity_domain_url}"
     assert key["schemas"] == ["urn:ietf:params:scim:schemas:oracle:idcs:apikey"]
-    assert key["key"] == "${var.talos_eso_api_signing_public_key_pem}"
+    assert key["key"] == ("${var.talos_eso_api_signing_public_key_pem == null ? null : "
+                          "chomp(var.talos_eso_api_signing_public_key_pem)}")
     assert key["user"] == [{
         "ocid": "${oci_identity_domains_user.talos_eso[0].ocid}",
         "value": "${oci_identity_domains_user.talos_eso[0].id}",
