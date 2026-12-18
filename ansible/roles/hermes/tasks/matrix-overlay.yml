@@ -1,11 +1,11 @@
 ---
 # Review/update this integration with EACH Hermes release. The patch is for
-# upstream v0.23.4 only; a different release must fail rather than guess.
+# upstream v1.0.6 only; a different release must fail rather than guess.
 - name: Require the reviewed Matrix overlay compatibility target
   ansible.builtin.assert:
     that:
-      - hermes_release_version == 'v0.23.4'
-    fail_msg: Rebase and test the Matrix overlay before updating Hermes beyond v0.23.4.
+      - hermes_release_version == 'v1.0.6'
+    fail_msg: Rebase and test the Matrix overlay before updating Hermes beyond v1.0.6.
 
 - name: Keep the reviewed Matrix patch separate from the upstream source
   become_user: hermes
@@ -17,8 +17,8 @@
 - name: Install the reviewed Matrix adapter patch
   become_user: hermes
   ansible.builtin.copy:
-    src: matrix/adapter-v0.23.4.patch
-    dest: /home/hermes/.hermes/matrix-overlay/adapter-v0.23.4.patch
+    src: matrix/adapter-v1.0.6.patch
+    dest: /home/hermes/.hermes/matrix-overlay/adapter-v1.0.6.patch
     mode: "0600"
 
 - name: Check whether the reviewed Matrix adapter patch is already applied
@@ -31,7 +31,7 @@
       - apply
       - --reverse
       - --check
-      - /home/hermes/.hermes/matrix-overlay/adapter-v0.23.4.patch
+      - /home/hermes/.hermes/matrix-overlay/adapter-v1.0.6.patch
   register: hermes_matrix_patch_present
   failed_when: false
   changed_when: false
@@ -46,7 +46,7 @@
       - /home/hermes/.hermes/hermes-agent
       - apply
       - --check
-      - /home/hermes/.hermes/matrix-overlay/adapter-v0.23.4.patch
+      - /home/hermes/.hermes/matrix-overlay/adapter-v1.0.6.patch
   when: hermes_matrix_patch_present.rc != 0
   changed_when: false
   check_mode: false
@@ -75,7 +75,7 @@
       - -C
       - /home/hermes/.hermes/hermes-agent
       - apply
-      - /home/hermes/.hermes/matrix-overlay/adapter-v0.23.4.patch
+      - /home/hermes/.hermes/matrix-overlay/adapter-v1.0.6.patch
   when:
     - not ansible_check_mode
     - hermes_matrix_patch_present.rc != 0

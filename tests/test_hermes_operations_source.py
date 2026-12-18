@@ -356,10 +356,10 @@ def test_hermes_release_update_is_isolated_and_not_automatic():
     assert any("update" in argv and "--plan" in argv for argv in commands)
     assert any(
         "refs/tags/{{ hermes_release_version }}^{}" in argv
-        and "refs/tags/{{ hermes_release_version }}" not in argv
+        and "refs/tags/{{ hermes_release_version }}" in argv
         for argv in commands
-    ), "Only peeled annotated release commits may be selected"
-    assert "hermes_upstream_tag_refs.stdout.split()[0]" in (
+    ), "Request the tag and its optional peeled commit"
+    assert "hermes_upstream_tag_refs.stdout_lines[-1].split()[0]" in (
         ROLE / "tasks/release-update.yml"
     ).read_text()
     assert "resolve_source_target('stable', repository='NousResearch/hermes-agent')" in (
@@ -460,7 +460,7 @@ def test_matrix_e2ee_source_overlay_is_reviewed_and_kept_out_of_normal_updates()
     ast.parse(regressions.read_text())
     assert "test_late_device_receives_current_index_without_history" in regressions.read_text()
 
-    patch = (files / "adapter-v0.23.4.patch").read_text()
+    patch = (files / "adapter-v1.0.6.patch").read_text()
     assert "from plugins.platforms.matrix.adapter_crypto import _CryptoStateStore" in patch
     assert "+                olm = DirectKeyDeliveryMachine" in patch
     assert "-            olm = OlmMachine" in patch
@@ -624,3 +624,17 @@ def test_mcp_check_mode_reports_plan_without_fetching_or_writing_artifacts():
             if task["name"].startswith("Report the checksum-pinned")
         )
         assert report["when"] == "ansible_check_mode"
+
+
+def test_hermes_release_verification_pins_the_same_commit_as_ci():
+    import re
+
+    update = (ROLE / "tasks/release-update.yml").read_text()
+    verify = (ROLE / "tasks/release-verify.yml").read_text()
+    workflow = (ANSIBLE.parent / ".github/workflows/hermes-matrix-compat.yml").read_text()
+    [commit] = re.findall(r"hermes_expected_sha == '([0-9a-f]{40})'", update)
+    assert f"hermes_local_release_revision.stdout | trim == '{commit}'" in verify
+    assert "refs/tags/{{ hermes_release_version }}^{commit}" in verify
+    assert 'rev-parse --verify "$ref^{commit}"' in workflow
+    assert f'test "$commit" = "{commit}"' in workflow
+    assert "describe --tags" not in workflow

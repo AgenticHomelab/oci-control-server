@@ -175,7 +175,7 @@ The native updater owns dependency changes and full pre-update backup; its
 retained Git stash preserves the old Matrix edit and website documentation
 without implicitly reapplying them to a different upstream version.
 The dedicated Ansible play applies the reviewed Matrix adapter patch and
-source module for **v0.23.4 only**, then reads the installed `pm/lock.json`,
+source module for **v1.0.6 only**, then reads the installed `pm/lock.json`,
 refreshes systemd runtime PATH and restarts both user services on the reviewed
 new code. The normal host play checks the approved Matrix overlay without
 mutating it. If the overlay patch no longer matches the upstream release,

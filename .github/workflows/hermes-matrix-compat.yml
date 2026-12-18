@@ -34,16 +34,21 @@ jobs:
           set -euo pipefail
           version="$(sed -n 's/^hermes_release_version: "\(v[^"]*\)"/\1/p' ansible/group_vars/all/versions.yml)"
           [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          git clone --depth 1 --branch "$version" \
-            https://github.com/NousResearch/hermes-agent.git "$RUNNER_TEMP/hermes-agent"
-          test "$(git -C "$RUNNER_TEMP/hermes-agent" describe --tags --exact-match)" = "$version"
+          repo="$RUNNER_TEMP/hermes-agent"
+          git init -q "$repo"
+          ref="refs/tags/$version"
+          git -C "$repo" fetch --no-tags --depth=1 https://github.com/NousResearch/hermes-agent.git "$ref:$ref"
+          commit="$(git -C "$repo" rev-parse --verify "$ref^{commit}")"
+          test "$commit" = "bfc3c81caa2837c53baa6930c3c9a458b1c0acc0"
+          git -C "$repo" checkout --detach "$commit"
       - name: Verify adapter patch against upstream release
         shell: bash
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/hermes-agent"
-          git apply --check "$GITHUB_WORKSPACE/ansible/roles/hermes/files/matrix/adapter-v0.23.4.patch"
-          git apply "$GITHUB_WORKSPACE/ansible/roles/hermes/files/matrix/adapter-v0.23.4.patch"
+          git apply --check "$GITHUB_WORKSPACE/ansible/roles/hermes/files/matrix/adapter-v1.0.6.patch"
+          git apply "$GITHUB_WORKSPACE/ansible/roles/hermes/files/matrix/adapter-v1.0.6.patch"
+          test "$(git hash-object plugins/platforms/matrix/adapter.py)" = "97f6fa7272598b4028bcaa9f943504ee91d14297"
           cp "$GITHUB_WORKSPACE/ansible/roles/hermes/files/matrix/direct_key_delivery.py" \
              plugins/platforms/matrix/direct_key_delivery.py
           cp "$GITHUB_WORKSPACE/ansible/roles/hermes/files/matrix/test_matrix_direct_key_delivery.py" \

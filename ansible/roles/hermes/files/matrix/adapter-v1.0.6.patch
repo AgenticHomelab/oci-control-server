@@ -1,7 +1,8 @@
 diff --git a/plugins/platforms/matrix/adapter.py b/plugins/platforms/matrix/adapter.py
+index d39c86b3..97f6fa72 100644
 --- a/plugins/platforms/matrix/adapter.py
 +++ b/plugins/platforms/matrix/adapter.py
-@@ -1083,7 +1083,12 @@
+@@ -1056,7 +1056,12 @@ class MatrixAdapter(BasePlatformAdapter):
                  logger.warning("Matrix: crypto pickle migration failed — E2EE may not work correctly")
              from plugins.platforms.matrix.adapter_crypto import _CryptoStateStore
              crypto_state = _CryptoStateStore(state_store, self._joined_rooms, client)
