@@ -1,8 +1,8 @@
 ---
 
 # Pinned official OpenTofu CLI for the isolated Hermes TrueNAS preparation play.
-truenas_opentofu_version: "1.12.6"
-truenas_opentofu_arm64_sha256: "e573979ba68a17fe7b881752051a694a7efcd970e39521f6a25775197861ed4d"
+truenas_opentofu_version: "1.13.12"
+truenas_opentofu_arm64_sha256: "b7e63253f186194c3b6f3a394dc6b80ee3eda728d65014997cc38cec9d40f6cc"
 
 tailscale_oauth_client_secret: >-
   {{ lookup('ansible.builtin.env', 'TAILSCALE_OAUTH_CLIENT_SECRET') }}
