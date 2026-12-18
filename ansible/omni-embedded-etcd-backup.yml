@@ -36,4 +36,4 @@
     - name: Install the reviewed local Omni backup chain
       ansible.builtin.import_role:
         name: omni
-        tasks_from: backup
+        tasks_from: backup-local

@@ -136,9 +136,14 @@ class OmniEmbeddedEtcdTlsContractTest(unittest.TestCase):
         self.assertIn("inventory_hostname == 'control-01'", playbook)
         self.assertIn("ansible_play_hosts_all | length == 1", playbook)
         self.assertIn("omni_embedded_etcd_backup_repair_approved", playbook)
-        for task_file in ("directories", "configuration", "runtime", "backup"):
-            self.assertIn(f"tasks_from: {task_file}", playbook)
-        self.assertNotIn("tasks_from: playbook", playbook)
+        [repair] = yaml.safe_load(playbook)
+        self.assertEqual(
+            [task["ansible.builtin.import_role"] for task in repair["tasks"]],
+            [
+                {"name": "omni", "tasks_from": name}
+                for name in ("directories", "configuration", "runtime", "backup-local")
+            ],
+        )
 
 
 class ControlHealthMonitoringTest(unittest.TestCase):
