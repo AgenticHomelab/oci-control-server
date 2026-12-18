@@ -4,13 +4,13 @@
 - name: Require the reviewed Matrix overlay release target
   ansible.builtin.assert:
     that:
-      - hermes_release_version == 'v1.0.6'
+      - hermes_release_version == 'v1.0.7'
     fail_msg: Update and retest the Matrix overlay before accepting a new Hermes release.
 
 - name: Inspect installed Matrix adapter patch
   become_user: hermes
   ansible.builtin.stat:
-    path: /home/hermes/.hermes/matrix-overlay/adapter-v1.0.6.patch
+    path: /home/hermes/.hermes/matrix-overlay/adapter-v1.0.7.patch
   register: hermes_matrix_reviewed_patch
 
 - name: Require the reviewed Matrix overlay patch file
@@ -29,7 +29,7 @@
       - apply
       - --reverse
       - --check
-      - /home/hermes/.hermes/matrix-overlay/adapter-v1.0.6.patch
+      - /home/hermes/.hermes/matrix-overlay/adapter-v1.0.7.patch
   changed_when: false
   check_mode: false
 
@@ -50,7 +50,7 @@
   ansible.builtin.assert:
     that:
       - hermes_matrix_adapter_blob.stdout == '97f6fa7272598b4028bcaa9f943504ee91d14297'
-    fail_msg: The installed Matrix adapter differs from the reviewed v1.0.6 patch.
+    fail_msg: The installed Matrix adapter differs from the reviewed v1.0.7 patch.
 
 - name: Identify the reviewed Matrix delivery code and tests
   become_user: hermes
