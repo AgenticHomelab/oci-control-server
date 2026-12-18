@@ -1,0 +1,39 @@
+---
+# Deliberate incident repair. Limit this play to the production control host.
+- name: Repair Omni embedded etcd backup access
+  hosts: control
+  become: true
+  gather_facts: true
+  serial: 1
+  pre_tasks:
+    - name: Require one scoped control-01 target and explicit repair approval
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'control-01'
+          - ansible_play_hosts_all | length == 1
+          - omni_runtime_enabled | default(false) | bool
+          - omni_embedded_etcd_backup_repair_approved | default(false) | bool
+        fail_msg: >-
+          Limit this repair to control-01 and pass
+          omni_embedded_etcd_backup_repair_approved=true with the existing
+          protected Omni inputs.
+  tasks:
+    - name: Prepare embedded etcd TLS material
+      ansible.builtin.import_role:
+        name: omni
+        tasks_from: directories
+
+    - name: Render the reviewed Omni configuration
+      ansible.builtin.import_role:
+        name: omni
+        tasks_from: configuration
+
+    - name: Recreate only the Omni and Dex runtime
+      ansible.builtin.import_role:
+        name: omni
+        tasks_from: runtime
+
+    - name: Install the reviewed local Omni backup chain
+      ansible.builtin.import_role:
+        name: omni
+        tasks_from: backup

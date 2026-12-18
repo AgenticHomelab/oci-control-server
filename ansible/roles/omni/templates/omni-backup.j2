@@ -4,7 +4,10 @@ set -euo pipefail
 umask 077
 
 readonly BACKUP_DIRECTORY=/opt/omni/backups
-readonly ETCD_ENDPOINT=http://127.0.0.1:2379
+readonly ETCD_ENDPOINT=https://127.0.0.1:2379
+readonly ETCD_CACERT=/opt/omni/secrets/embedded-etcd.crt
+readonly ETCD_CERT=/opt/omni/secrets/embedded-etcd.crt
+readonly ETCD_KEY=/opt/omni/secrets/embedded-etcd.key
 readonly SQLITE_DATABASE=/opt/omni/data/sqlite/omni.db
 readonly RETENTION_DAYS={{ omni_backup_retention_days }}
 
@@ -39,10 +42,26 @@ install -d -m 0700 \
     "${staging_directory}/config" \
     "${staging_directory}/secrets"
 
+for required_file in "${ETCD_CACERT}" "${ETCD_CERT}" "${ETCD_KEY}"; do
+    if [[ ! -r "${required_file}" ]]; then
+        echo "Missing embedded etcd TLS file: ${required_file}" >&2
+        exit 1
+    fi
+done
+
 ETCDCTL_API=3 etcdctl \
     --endpoints="${ETCD_ENDPOINT}" \
+    --cacert="${ETCD_CACERT}" \
+    --cert="${ETCD_CERT}" \
+    --key="${ETCD_KEY}" \
+    --insecure-transport=false \
     snapshot save "${staging_directory}/omni-etcd.snapshot"
 ETCDCTL_API=3 etcdctl \
+    --endpoints="${ETCD_ENDPOINT}" \
+    --cacert="${ETCD_CACERT}" \
+    --cert="${ETCD_CERT}" \
+    --key="${ETCD_KEY}" \
+    --insecure-transport=false \
     snapshot status "${staging_directory}/omni-etcd.snapshot" \
     --write-out=json >/dev/null
 

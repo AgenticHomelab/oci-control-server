@@ -38,6 +38,8 @@ services:
     volumes:
       - /opt/omni/secrets/omni.asc:/omni.asc:ro
       - /opt/omni/secrets/omni-oidc.yaml:/run/secrets/omni-oidc.yaml:ro
+      - /opt/omni/secrets/embedded-etcd.crt:/run/secrets/embedded-etcd.crt:ro
+      - /opt/omni/secrets/embedded-etcd.key:/run/secrets/embedded-etcd.key:ro
       - /opt/omni/data/etcd:/_out/etcd
       - /opt/omni/data/sqlite:/_out/sqlite
 {% if omni_garage_ca_mount_enabled | default(false) %}
@@ -49,6 +51,9 @@ services:
       - --config-path=/run/secrets/omni-oidc.yaml
       - --name=omni
       - --private-key-source=file:///omni.asc
+      - --etcd-embedded-cert-path=/run/secrets/embedded-etcd.crt
+      - --etcd-embedded-key-path=/run/secrets/embedded-etcd.key
+      - --etcd-endpoints=https://127.0.0.1:2379
       - --bind-addr=127.0.0.1:8080
       - --advertised-api-url=https://{{ omni_hostname }}/
       - --machine-api-bind-addr=127.0.0.1:8090
