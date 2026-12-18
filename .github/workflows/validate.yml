@@ -60,9 +60,23 @@ jobs:
           for play in *.yml; do
             "$RUNNER_TEMP/public-venv/bin/ansible-playbook" -i localhost, "$play" --syntax-check
           done
-      - name: Run selected synthetic receiver and ESO contracts
+      - name: Install pinned promtool for offline alert evaluation
+        env:
+          PROMETHEUS_VERSION: "3.17.0"
+          PROMETHEUS_SHA256: 9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427 # pragma: allowlist secret
+        run: |
+          set -euo pipefail
+          archive="prometheus-${PROMETHEUS_VERSION}.linux-amd64"
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            "https://github.com/prometheus/prometheus/releases/download/v${PROMETHEUS_VERSION}/${archive}.tar.gz" \
+            --output "$RUNNER_TEMP/prometheus.tar.gz"
+          echo "$PROMETHEUS_SHA256  $RUNNER_TEMP/prometheus.tar.gz" | sha256sum --check --status
+          tar -xzf "$RUNNER_TEMP/prometheus.tar.gz" --directory "$RUNNER_TEMP/public-venv/bin" \
+            --strip-components=1 "$archive/promtool"
+      - name: Run selected synthetic receiver, CNPG alert and ESO contracts
         run: |
           PATH="$RUNNER_TEMP/public-venv/bin:$PATH" "$RUNNER_TEMP/public-venv/bin/python" -m pytest -q \
+            tests/test_cnpg_alerts.py \
             tests/test_talos_metrics_receiver.py \
             tests/test_backup_preflight.py \
             tests/test_public_hermes_github_app.py \
