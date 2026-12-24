@@ -17,7 +17,7 @@ helm_version: "4.3.0"
 
 # Only stable upstream Hermes releases; deployment requires the isolated upgrade play.
 # renovate: datasource=github-releases depName=NousResearch/hermes-agent
-hermes_release_version: "v1.0.7"
+hermes_release_version: "v1.1.1"
 
 # renovate: datasource=docker depName=ghcr.io/siderolabs/omni
 omni_version: "v1.15.1"
