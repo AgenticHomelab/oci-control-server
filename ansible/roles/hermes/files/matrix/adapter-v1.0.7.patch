@@ -1,5 +1,5 @@
 diff --git a/plugins/platforms/matrix/adapter.py b/plugins/platforms/matrix/adapter.py
-index d39c86b3..97f6fa72 100644
+index d39c86b..33eab50 100644
 --- a/plugins/platforms/matrix/adapter.py
 +++ b/plugins/platforms/matrix/adapter.py
 @@ -1056,7 +1056,12 @@ class MatrixAdapter(BasePlatformAdapter):
@@ -16,3 +16,29 @@ index d39c86b3..97f6fa72 100644
              olm.share_keys_min_trust = TrustState.UNVERIFIED
              olm.send_keys_min_trust = TrustState.UNVERIFIED
              await olm.load()
+@@ -1231,6 +1236,12 @@ class MatrixAdapter(BasePlatformAdapter):
+         metadata: Optional[dict[str, Any]] = None) -> SendResult:
+         if not content:
+             return SendResult(success=True)
++        if self.config.extra.get("cron_delivery_guard") is not None:
++            from plugins.platforms.matrix.cron_delivery_guard import guard_outbound_matrix_message
++            guard_error = guard_outbound_matrix_message(chat_id, content, self.config.extra)
++            if guard_error is not None:
++                logger.warning("Matrix: %s (room=%s, bytes=%d)", guard_error, chat_id, len(content.encode("utf-8")))
++                return SendResult(success=False, error=guard_error)
+         last_event_id = None
+         for chunk in self.truncate_message(
+                 self.format_message(content), self.max_message_length, len_fn=self.message_len_fn):
+@@ -2976,6 +2987,12 @@ class MatrixAdapter(BasePlatformAdapter):
+ async def _standalone_send(pconfig, chat_id, message, *, thread_id=None, media_files=None, force_document=False):
+     """standalone_sender_fn: out-of-process delivery via the Client-Server API (cron without gateway)."""
+     extra = getattr(pconfig, "extra", {}) or {}
++    if extra.get("cron_delivery_guard") is not None:
++        from plugins.platforms.matrix.cron_delivery_guard import guard_outbound_matrix_message
++        guard_error = guard_outbound_matrix_message(chat_id, message, extra)
++        if guard_error is not None:
++            logger.warning("Matrix standalone: %s (room=%s, bytes=%d)", guard_error, chat_id, len(message.encode("utf-8")) if isinstance(message, str) else 0)
++            return send_error(guard_error)
+     try:
+         import aiohttp
+     except ImportError:
