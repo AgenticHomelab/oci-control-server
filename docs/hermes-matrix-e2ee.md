@@ -30,6 +30,30 @@ and the normal unconfigured fallback. They also exercise a nonzero Megolm
 message index to test exclusion of earlier ciphertext. The tests simulate
 homeserver I/O; they are not a live Matrix acceptance test.
 
+## Opt-in outbound cron delivery guard
+
+The same reviewed `v1.0.7` Matrix adapter overlay also provides an opt-in
+fail-closed outbound cron delivery guard (`cron_delivery_guard.py`), enabled
+through the operator-owned `matrix.cron_delivery_guard` configuration mapping.
+When omitted or `enabled: false`, both live adapter and standalone sends retain
+stock upstream behavior. When enabled, both `MatrixAdapter.send()` and
+`_standalone_send()` inspect outbound cron deliveries before chunking or
+encryption and reject:
+
+- empty or whitespace-only cron bodies;
+- cron outputs carrying a provider-fallback banner for an operator-listed
+  blocked fallback model (`blocked_fallback_models`);
+- oversized payloads exceeding `max_bytes` (default `12000`, valid range
+  `500..65536`); and
+- degenerate or leaked model output (raw tool/reasoning XML tags, leaked
+  internal monologue or benchmark artifacts, non-repeating numeric salad,
+  corrupted mixed CJK+Cyrillic token soup, or verbatim repetition loops).
+
+Malformed guard configurations fail closed with a sanitized error string and
+never echo message content or secrets. Rejecting in both the live adapter and
+the standalone sender ensures cron delivery fails closed cleanly without
+sending partial chunks or falling back to an unguarded path.
+
 ## Upgrade and ownership
 
 - The original Oct 2026 checkout on control-01 contained exactly two edited

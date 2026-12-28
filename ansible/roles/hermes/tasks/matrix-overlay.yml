@@ -37,6 +37,36 @@
   changed_when: false
   check_mode: false
 
+- name: Identify the current Matrix adapter blob before patching
+  become_user: hermes
+  ansible.builtin.command:
+    argv:
+      - git
+      - -C
+      - /home/hermes/.hermes/hermes-agent
+      - hash-object
+      - plugins/platforms/matrix/adapter.py
+  register: hermes_matrix_current_adapter_blob
+  when: hermes_matrix_patch_present.rc != 0
+  changed_when: false
+  check_mode: false
+
+- name: Restore upstream v1.0.7 adapter when upgrading from the prior reviewed v1.0.7 overlay
+  become_user: hermes
+  ansible.builtin.command:
+    argv:
+      - git
+      - -C
+      - /home/hermes/.hermes/hermes-agent
+      - checkout
+      - --
+      - plugins/platforms/matrix/adapter.py
+  when:
+    - not ansible_check_mode
+    - hermes_matrix_patch_present.rc != 0
+    - hermes_matrix_current_adapter_blob.stdout | trim == '97f6fa7272598b4028bcaa9f943504ee91d14297'
+  changed_when: true
+
 - name: Require a compatible upstream adapter if patch is missing
   become_user: hermes
   ansible.builtin.command:
@@ -47,7 +77,9 @@
       - apply
       - --check
       - /home/hermes/.hermes/matrix-overlay/adapter-v1.0.7.patch
-  when: hermes_matrix_patch_present.rc != 0
+  when:
+    - hermes_matrix_patch_present.rc != 0
+    - not (ansible_check_mode and hermes_matrix_current_adapter_blob.stdout | trim == '97f6fa7272598b4028bcaa9f943504ee91d14297')
   changed_when: false
   check_mode: false
 
@@ -67,6 +99,22 @@
     mode: "0644"
   register: hermes_matrix_test_result
 
+- name: Install the approved Matrix outbound cron delivery guard module
+  become_user: hermes
+  ansible.builtin.copy:
+    src: matrix/cron_delivery_guard.py
+    dest: /home/hermes/.hermes/hermes-agent/plugins/platforms/matrix/cron_delivery_guard.py
+    mode: "0644"
+  register: hermes_matrix_cron_guard_module_result
+
+- name: Install the reviewed Matrix cron delivery guard tests
+  become_user: hermes
+  ansible.builtin.copy:
+    src: matrix/test_matrix_cron_delivery_guard.py
+    dest: /home/hermes/.hermes/hermes-agent/tests/gateway/test_matrix_cron_delivery_guard.py
+    mode: "0644"
+  register: hermes_matrix_cron_guard_test_result
+
 - name: Apply the reviewed adapter change after dependency update
   become_user: hermes
   ansible.builtin.command:
@@ -82,14 +130,18 @@
   register: hermes_matrix_adapter_result
   changed_when: true
 
-- name: Confirm the installed Matrix adapter uses direct key delivery
+- name: Confirm the installed Matrix adapter uses direct key delivery and cron delivery guard
   become_user: hermes
   ansible.builtin.command:
     argv:
       - grep
       - -F
-      - DirectKeyDeliveryMachine(client, crypto_store, crypto_state, grants=direct_grants)
+      - "{{ item }}"
       - /home/hermes/.hermes/hermes-agent/plugins/platforms/matrix/adapter.py
+  loop:
+    - DirectKeyDeliveryMachine(client, crypto_store, crypto_state, grants=direct_grants)
+    - guard_outbound_matrix_message(chat_id, content, self.config.extra)
+    - guard_outbound_matrix_message(chat_id, message, extra)
   changed_when: false
   check_mode: false
   when: not ansible_check_mode

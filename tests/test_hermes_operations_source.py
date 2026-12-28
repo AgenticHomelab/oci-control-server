@@ -442,6 +442,8 @@ def test_matrix_e2ee_source_overlay_is_reviewed_and_kept_out_of_normal_updates()
     files = ROLE / "files/matrix"
     module = files / "direct_key_delivery.py"
     regressions = files / "test_matrix_direct_key_delivery.py"
+    cron_guard = files / "cron_delivery_guard.py"
+    cron_guard_tests = files / "test_matrix_cron_delivery_guard.py"
 
     def blob_sha(path):
         source = path.read_bytes()
@@ -454,16 +456,25 @@ def test_matrix_e2ee_source_overlay_is_reviewed_and_kept_out_of_normal_updates()
     # Keep reviewed hashes in the Ansible audit only, not a second test-owned list.
     audit_text = (ROLE / "tasks/matrix-overlay-verify.yml").read_text()
     reviewed = re.findall(r"'([0-9a-f]{40})'", audit_text)
-    assert len(reviewed) == 3  # adapter, module, regression test
-    assert [blob_sha(module), blob_sha(regressions)] == reviewed[1:]
+    assert len(reviewed) == 5  # adapter, direct_key, direct_key_tests, cron_guard, cron_guard_tests
+    assert [
+        blob_sha(module),
+        blob_sha(regressions),
+        blob_sha(cron_guard),
+        blob_sha(cron_guard_tests),
+    ] == reviewed[1:]
     ast.parse(module.read_text())
     ast.parse(regressions.read_text())
+    ast.parse(cron_guard.read_text())
+    ast.parse(cron_guard_tests.read_text())
     assert "test_late_device_receives_current_index_without_history" in regressions.read_text()
+    assert "test_rejects_oversized_cron_dump" in cron_guard_tests.read_text()
 
     patch = (files / "adapter-v1.0.7.patch").read_text()
     assert "from plugins.platforms.matrix.adapter_crypto import _CryptoStateStore" in patch
     assert "+                olm = DirectKeyDeliveryMachine" in patch
     assert "-            olm = OlmMachine" in patch
+    assert "guard_outbound_matrix_message" in patch
 
     normal = (ROLE / "tasks/main.yml").read_text()
     upgrade = (ROLE / "tasks/release-update.yml").read_text()

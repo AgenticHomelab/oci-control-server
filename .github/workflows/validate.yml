@@ -81,6 +81,7 @@ jobs:
             tests/test_backup_preflight.py \
             tests/test_public_hermes_github_app.py \
             tests/test_hermes_operations_source.py \
+            tests/test_matrix_cron_delivery_guard.py \
             tests/test_talos_eso_iam.py \
             tests/test_talos_secrets_bootstrap.py \
             tests/test_eso_ci_contract.py \
