@@ -50,6 +50,7 @@ def test_talos_core_alerts_contract(group):
 def test_grafana_smtp_templates_keep_credentials_and_addresses_out_of_git():
     ini_tpl = (ROLE / "templates/grafana.ini.j2").read_text()
     env = Environment(undefined=StrictUndefined, trim_blocks=True)
+    env.filters["bool"] = lambda v: v if isinstance(v, bool) else str(v).strip().lower() in ("true", "1", "yes")
     without_smtp = env.from_string(ini_tpl).render(
         observability_grafana_password_file="/etc/oci-control-server/grafana/admin-password",
         observability_smtp_ready=False,
