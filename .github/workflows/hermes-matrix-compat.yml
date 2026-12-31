@@ -25,10 +25,34 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+          fetch-depth: 0
+      - name: Check whether Hermes version or Matrix overlay changed
+        id: changes
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" != "pull_request" || -z "$BASE_SHA" ]] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            echo "run_matrix=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only "${BASE_SHA}...HEAD")"
+          if grep -Eq '^(ansible/roles/hermes/files/matrix/|ansible/roles/hermes/tasks/matrix-overlay\.yml|\.github/workflows/hermes-matrix-compat\.yml)' <<< "$changed"; then
+            echo "run_matrix=true" >> "$GITHUB_OUTPUT"
+          elif grep -Fqx 'ansible/group_vars/all/versions.yml' <<< "$changed" && \
+               git diff -U0 "${BASE_SHA}...HEAD" -- ansible/group_vars/all/versions.yml | grep -Eq '^[+-]hermes_release_version:'; then
+            echo "run_matrix=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_matrix=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.changes.outputs.run_matrix == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.14'
       - name: Fetch exactly the reviewed stable Hermes release
+        if: steps.changes.outputs.run_matrix == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -42,6 +66,7 @@ jobs:
           test "$commit" = "364f6582025d4c9c85690e1030924699f175b02d"
           git -C "$repo" checkout --detach "$commit"
       - name: Verify adapter patch against upstream release
+        if: steps.changes.outputs.run_matrix == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -58,6 +83,7 @@ jobs:
           cp "$GITHUB_WORKSPACE/ansible/roles/hermes/files/matrix/test_matrix_cron_delivery_guard.py" \
              tests/gateway/test_matrix_cron_delivery_guard.py
       - name: Install native Matrix crypto without unrelated Hermes dependency graph
+        if: steps.changes.outputs.run_matrix == 'true'
         shell: bash
         env:
           # ubuntu-26.04 ships CMake >= 4.0, which rejects libolm's legacy cmake_minimum_required.
@@ -67,6 +93,7 @@ jobs:
           python -m pip install --disable-pip-version-check 'mautrix[encryption]==0.21.1' pytest==9.2.0 pytest-asyncio==1.5.0
           python -c 'import mautrix.crypto, olm'
       - name: Run isolated real-crypto and cron delivery guard regressions
+        if: steps.changes.outputs.run_matrix == 'true'
         shell: bash
         run: |
           set -euo pipefail
