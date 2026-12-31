@@ -54,17 +54,17 @@ def test_truenas_readonly_monitor_selects_only_approved_tasks():
         if "truenas-readonly-monitor" in task.get("tags", [])
     ]
     assert selected_role_tasks
-    shared_selector_tasks = {
+    guard_tasks = {
         "Require explicit private Hermes operations source",
         "Require the intended host and operator review before apply",
-        "Create fleet prompt directory",
     }
     for task in selected_role_tasks:
-        expected_tags = (
-            ["truenas-readonly-monitor", "flux-mcp-nightly-prompt"]
-            if task["name"] in shared_selector_tasks
-            else ["truenas-readonly-monitor"]
-        )
+        if task["name"] in guard_tasks:
+            expected_tags = ["truenas-readonly-monitor", "flux-mcp-nightly-prompt", "fleet-collectors"]
+        elif task["name"] == "Create fleet prompt directory":
+            expected_tags = ["truenas-readonly-monitor", "flux-mcp-nightly-prompt"]
+        else:
+            expected_tags = ["truenas-readonly-monitor"]
         assert task["tags"] == expected_tags
 
     assert task_names == [
@@ -196,6 +196,37 @@ def test_flux_mcp_nightly_prompt_selector_is_prompt_only():
     assert listed_hosts == ["control-01"]
 
 
+def test_fleet_collectors_selector_installs_only_readonly_scripts():
+    command = [
+        "ansible-playbook",
+        "-i", "inventory.ini.example",
+        "-c", "local",
+        "--limit", "control-01",
+    ]
+    result = subprocess.run(
+        [
+            *command,
+            "--tags", "fleet-collectors",
+            "hermes-fleet-health.yml",
+            "--list-tasks",
+        ],
+        cwd=ANSIBLE,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    task_names = _listed_task_names(result.stdout)
+    assert task_names == [
+        "Require explicit private Hermes operations source",
+        "Require the intended host and operator review before apply",
+        "Create native Hermes cron scripts directory",
+        "Install shared read-only fleet collector library",
+        "Install read-only native fleet pre-run collectors",
+    ]
+    assert "Install native fleet policy skill" not in task_names
+    assert "Install source-controlled native job prompts" not in task_names
+
+
 def test_truenas_selector_tasks_use_only_the_scoped_tag():
     tasks = yaml.safe_load((ROLE / "tasks/fleet-health.yml").read_text())
     selected = [
@@ -204,17 +235,17 @@ def test_truenas_selector_tasks_use_only_the_scoped_tag():
     ]
 
     assert selected
-    shared_selector_tasks = {
+    guard_tasks = {
         "Require explicit private Hermes operations source",
         "Require the intended host and operator review before apply",
-        "Create fleet prompt directory",
     }
     for task in selected:
-        expected_tags = (
-            ["truenas-readonly-monitor", "flux-mcp-nightly-prompt"]
-            if task["name"] in shared_selector_tasks
-            else ["truenas-readonly-monitor"]
-        )
+        if task["name"] in guard_tasks:
+            expected_tags = ["truenas-readonly-monitor", "flux-mcp-nightly-prompt", "fleet-collectors"]
+        elif task["name"] == "Create fleet prompt directory":
+            expected_tags = ["truenas-readonly-monitor", "flux-mcp-nightly-prompt"]
+        else:
+            expected_tags = ["truenas-readonly-monitor"]
         assert task["tags"] == expected_tags
     assert [task["name"] for task in selected] == [
         "Require explicit private Hermes operations source",

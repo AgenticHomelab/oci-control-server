@@ -61,6 +61,18 @@ installed file and verifying all stable job fields. Use the existing job's
 normal scheduled execution for cron-context acceptance; do not create a test job
 or change its schedule.
 
+### Narrow read-only fleet collector selector
+
+For deploying the source-controlled read-only Hermes native `--script` pre-run
+collectors (`fleet_common.py`, `bazzite-daily-collector.py`,
+`truenas-daily-collector.py`, `talos-nightly-collector.py`, and
+`talos-report-collector.py`) into `/home/hermes/.hermes/scripts/`, use
+`hermes-fleet-health.yml` with `--limit control-01 --tags fleet-collectors`.
+This selector includes only the private-source and apply-review assertions, the
+`/home/hermes/.hermes/scripts` directory, and those five read-only collector
+files; it excludes shared skills, prompts, and native job records. Attach
+scripts to existing native jobs separately via `hermes cron edit --script`.
+
 - `hermes-operational-access.yml`: existing scoped native administrator
   configuration and approved operational skills.
 - `hermes-omni-key-renewal.yml`: staged native Omni key renewal helper/timer.
