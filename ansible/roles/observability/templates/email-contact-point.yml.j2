@@ -1,0 +1,22 @@
+# Managed by the observability role. Recipient comes from systemd EnvironmentFile.
+apiVersion: 1
+contactPoints:
+  - orgId: 1
+    name: operator-email
+    receivers:
+      - uid: operator-email-default
+        type: email
+        disableResolveMessage: false
+        settings:
+          addresses: "${SMTP_TO}"
+          singleEmail: true
+policies:
+  - orgId: 1
+    receiver: operator-email
+    group_by:
+      - alertname
+      - cluster
+      - namespace
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 12h

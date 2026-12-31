@@ -14,3 +14,6 @@ observability_vm_min_free_bytes: 21474836480
 observability_instance: control-01
 # Operator supplies this file; Ansible never reads its content or rotates it.
 observability_grafana_password_file: /etc/oci-control-server/grafana/admin-password
+# Optional operator-supplied SMTP files (never stored in Git or read by Ansible).
+observability_smtp_env_file: /etc/oci-control-server/smtp/env
+observability_smtp_password_file: /etc/oci-control-server/smtp/password

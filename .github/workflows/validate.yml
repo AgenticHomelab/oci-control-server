@@ -77,6 +77,8 @@ jobs:
         run: |
           PATH="$RUNNER_TEMP/public-venv/bin:$PATH" "$RUNNER_TEMP/public-venv/bin/python" -m pytest -q \
             tests/test_cnpg_alerts.py \
+            tests/test_talos_core_alerts.py \
+            tests/test_notify_health.py \
             tests/test_talos_metrics_receiver.py \
             tests/test_backup_preflight.py \
             tests/test_public_hermes_github_app.py \

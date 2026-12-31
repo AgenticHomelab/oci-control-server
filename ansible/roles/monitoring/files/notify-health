@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Metadata-only SMTP email notifier for control-health.
+
+Reads protected host-local SMTP configuration from /etc/oci-control-server/smtp/
+without ever storing addresses, hosts or credentials in Git.
+"""
+
+from __future__ import annotations
+
+import datetime
+from email.message import EmailMessage
+import json
+import os
+from pathlib import Path
+import smtplib
+import ssl
+import stat
+import sys
+
+
+SMTP_DIR = Path("/etc/oci-control-server/smtp")
+SMTP_ENV_FILE = SMTP_DIR / "env"
+SMTP_PASSWORD_FILE = SMTP_DIR / "password"
+REQUIRED_KEYS = ("SMTP_HOST", "SMTP_USER", "SMTP_FROM", "SMTP_TO")
+
+
+def _check_protected_file(path: Path) -> None:
+    st = os.lstat(path)
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+        raise ValueError("smtp_not_regular_file")
+    if st.st_uid != 0 or (st.st_mode & 0o037) != 0:
+        raise ValueError("smtp_unsafe_permissions")
+
+
+def parse_env_file(text: str) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key = key.strip()
+        val = val.strip().strip('"').strip("'")
+        if key:
+            values[key] = val
+    return values
+
+
+def load_smtp_config(
+    env_file: Path = SMTP_ENV_FILE,
+    password_file: Path = SMTP_PASSWORD_FILE,
+) -> dict[str, object]:
+    _check_protected_file(env_file)
+    _check_protected_file(password_file)
+    env = parse_env_file(env_file.read_text(encoding="utf-8"))
+    missing = [k for k in REQUIRED_KEYS if not env.get(k)]
+    if missing:
+        raise ValueError("smtp_missing_keys")
+    password = password_file.read_text(encoding="utf-8").strip()
+    if not password:
+        raise ValueError("smtp_empty_password")
+
+    host_raw = env["SMTP_HOST"]
+    if ":" in host_raw:
+        host, port_s = host_raw.rsplit(":", 1)
+        port = int(port_s)
+    else:
+        host, port = host_raw, 465
+    if not host or not (1 <= port <= 65535):
+        raise ValueError("smtp_invalid_host")
+    return {
+        "host": host,
+        "port": port,
+        "user": env["SMTP_USER"],
+        "password": password,
+        "from_address": env["SMTP_FROM"],
+        "to_address": env["SMTP_TO"],
+    }
+
+
+def build_email(report: dict[str, object], from_address: str, to_address: str) -> EmailMessage:
+    host = str(report.get("host") or "control-01")
+    checked_at = str(report.get("checked_at") or datetime.datetime.now(datetime.UTC).isoformat())
+    healthy = bool(report.get("healthy"))
+    failures = [str(item) for item in (report.get("failures") or [])]
+
+    msg = EmailMessage()
+    msg["From"] = from_address
+    msg["To"] = to_address
+    if healthy and not failures:
+        msg["Subject"] = f"[RECOVERED] {host} health check OK"
+        body = f"Host: {host}\nStatus: HEALTHY\nChecked at: {checked_at}\n\nAll control-health checks are passing.\n"
+    else:
+        msg["Subject"] = f"[ALERT] {host} health check failed ({len(failures)} issue(s))"
+        bullet_list = "\n".join(f"- {item}" for item in failures) or "- Unspecified failure"
+        body = (
+            f"Host: {host}\n"
+            f"Status: UNHEALTHY\n"
+            f"Checked at: {checked_at}\n\n"
+            f"Failures:\n{bullet_list}\n"
+        )
+    msg.set_content(body)
+    return msg
+
+
+def send_email(cfg: dict[str, object], msg: EmailMessage) -> None:
+    host = str(cfg["host"])
+    port = int(cfg["port"])
+    user = str(cfg["user"])
+    password = str(cfg["password"])
+    ctx = ssl.create_default_context()
+    if port == 465:
+        with smtplib.SMTP_SSL(host, port, timeout=15, context=ctx) as client:
+            client.login(user, password)
+            client.send_message(msg)
+    else:
+        with smtplib.SMTP(host, port, timeout=15) as client:
+            client.ehlo()
+            client.starttls(context=ctx)
+            client.ehlo()
+            client.login(user, password)
+            client.send_message(msg)
+
+
+def main(argv: list[str] | None = None) -> int:
+    os.umask(0o077)
+    args = list(sys.argv[1:] if argv is None else argv)
+    try:
+        cfg = load_smtp_config()
+        if "--test" in args:
+            report: dict[str, object] = {
+                "host": "control-01",
+                "checked_at": datetime.datetime.now(datetime.UTC).isoformat(),
+                "healthy": True,
+                "failures": [],
+            }
+            msg = build_email(report, str(cfg["from_address"]), str(cfg["to_address"]))
+            msg.replace_header("Subject", "[TEST] control-01 SMTP notification verified")
+        else:
+            raw = sys.stdin.read()
+            report = json.loads(raw)
+            if not isinstance(report, dict):
+                raise ValueError("invalid_report_payload")
+            msg = build_email(report, str(cfg["from_address"]), str(cfg["to_address"]))
+        send_email(cfg, msg)
+        return 0
+    except Exception:
+        # Never print raw SMTP exceptions, hostnames, addresses or credentials.
+        print("notify-health: SMTP delivery failed", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

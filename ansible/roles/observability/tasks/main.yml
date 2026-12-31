@@ -241,6 +241,34 @@
     mode: "0644"
   notify: Restart observability VictoriaMetrics
 
+- name: Inspect optional operator SMTP files without reading credentials
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: false
+    get_checksum: false
+    get_mime: false
+  loop:
+    - "{{ observability_smtp_env_file }}"
+    - "{{ observability_smtp_password_file }}"
+  register: observability_smtp_files
+
+- name: Determine whether protected operator SMTP configuration is present
+  ansible.builtin.set_fact:
+    observability_smtp_ready: >-
+      {%- set items = observability_smtp_files.results | default([]) -%}
+      {%- if items | length == 2 and (items | selectattr('stat.exists', 'equalto', true) | list | length == 2) -%}
+      {{
+        (items | selectattr('stat.isreg', 'equalto', true) | list | length == 2)
+        and (items | selectattr('stat.islnk', 'equalto', false) | list | length == 2)
+        and (items | selectattr('stat.pw_name', 'equalto', 'root') | list | length == 2)
+        and (items | selectattr('stat.gr_name', 'equalto', 'grafana') | list | length == 2)
+        and (items | selectattr('stat.mode', 'equalto', '0640') | list | length == 2)
+        and (items | map(attribute='stat.size') | min | int > 0)
+      }}
+      {%- else -%}
+      false
+      {%- endif -%}
+
 - name: Configure Grafana authentication and loopback listener
   ansible.builtin.template:
     src: grafana.ini.j2
@@ -266,6 +294,25 @@
     owner: root
     group: grafana
     mode: "0640"
+  notify: Restart observability Grafana
+
+- name: Provision Talos core health alerts against VictoriaMetrics
+  ansible.builtin.template:
+    src: talos-core-alerts.yml.j2
+    dest: /etc/grafana/provisioning/alerting/talos-core.yml
+    owner: root
+    group: grafana
+    mode: "0640"
+  notify: Restart observability Grafana
+
+- name: Provision operator email contact point and notification policy when SMTP is configured
+  ansible.builtin.template:
+    src: email-contact-point.yml.j2
+    dest: /etc/grafana/provisioning/alerting/email-contact-point.yml
+    owner: root
+    group: grafana
+    mode: "0640"
+  when: observability_smtp_ready | bool
   notify: Restart observability Grafana
 
 - name: Provision host dashboard provider
@@ -327,6 +374,9 @@
       Wants=victoriametrics.service
       After=network-online.target victoriametrics.service
       [Service]
+      {% if item == 'grafana-server' %}
+      EnvironmentFile=-{{ observability_smtp_env_file }}
+      {% endif %}
       Restart=on-failure
       RestartSec=5s
   loop: [alloy, grafana-server]
