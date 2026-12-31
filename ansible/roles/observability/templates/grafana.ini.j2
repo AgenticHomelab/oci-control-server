@@ -40,3 +40,14 @@ check_for_plugin_updates = false
 
 [log]
 mode = console
+{% if observability_smtp_ready | default(false) | bool %}
+
+[smtp]
+enabled = true
+host = $__env{SMTP_HOST}
+user = $__env{SMTP_USER}
+password = $__file{ {{- observability_smtp_password_file -}} }
+from_address = $__env{SMTP_FROM}
+from_name = AgenticHomelab Alerts
+startTLS_policy = MandatoryStartTLS
+{% endif %}

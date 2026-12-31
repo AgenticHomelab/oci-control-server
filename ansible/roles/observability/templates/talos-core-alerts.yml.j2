@@ -1,0 +1,248 @@
+# Managed by the observability role. Use the existing Grafana notification policy.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: talos-core
+    folder: Talos
+    interval: 1m
+    rules:
+      - uid: talos-node-not-ready
+        title: "talos-home — Fewer than 3 Ready Kubernetes nodes"
+        condition: B
+        for: 5m
+        noDataState: Alerting
+        execErrState: Error
+        isPaused: false
+        labels:
+          cluster: talos-home
+          severity: critical
+        annotations:
+          summary: "Fewer than 3 nodes report Ready=true in talos-home."
+        data:
+          - refId: A
+            datasourceUid: control-victoriametrics
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              datasource: {type: prometheus, uid: control-victoriametrics}
+              editorMode: code
+              expr: >-
+                (count(kube_node_status_condition{cluster="talos-home",condition="Ready",status="true"} == 1) or vector(0)) < bool 3
+              instant: true
+              range: false
+              intervalMs: 60000
+              maxDataPoints: 600
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange: {from: 0, to: 0}
+            model:
+              refId: B
+              datasource: {type: __expr__, uid: __expr__}
+              type: threshold
+              expression: A
+              conditions:
+                - type: query
+                  query: {params: [B]}
+                  reducer: {type: last, params: []}
+                  evaluator: {type: gt, params: [0]}
+                  operator: {type: and}
+      - uid: talos-deployment-unavailable
+        title: "talos-home — Deployment has unavailable replicas"
+        condition: B
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        isPaused: false
+        labels:
+          cluster: talos-home
+          severity: warning
+        annotations:
+          summary: "Deployment {{ '{{ $labels.namespace }}' }}/{{ '{{ $labels.deployment }}' }} has fewer available replicas than desired."
+        data:
+          - refId: A
+            datasourceUid: control-victoriametrics
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              datasource: {type: prometheus, uid: control-victoriametrics}
+              editorMode: code
+              expr: >-
+                (sum by (namespace, deployment) (kube_deployment_spec_replicas{cluster="talos-home"} > 0) - sum by (namespace, deployment) (kube_deployment_status_replicas_available{cluster="talos-home"})) > 0
+              instant: true
+              range: false
+              intervalMs: 60000
+              maxDataPoints: 600
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange: {from: 0, to: 0}
+            model:
+              refId: B
+              datasource: {type: __expr__, uid: __expr__}
+              type: threshold
+              expression: A
+              conditions:
+                - type: query
+                  query: {params: [B]}
+                  reducer: {type: last, params: []}
+                  evaluator: {type: gt, params: [0]}
+                  operator: {type: and}
+      - uid: talos-statefulset-unavailable
+        title: "talos-home — StatefulSet has unready replicas"
+        condition: B
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        isPaused: false
+        labels:
+          cluster: talos-home
+          severity: warning
+        annotations:
+          summary: "StatefulSet {{ '{{ $labels.namespace }}' }}/{{ '{{ $labels.statefulset }}' }} has fewer ready replicas than desired."
+        data:
+          - refId: A
+            datasourceUid: control-victoriametrics
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              datasource: {type: prometheus, uid: control-victoriametrics}
+              editorMode: code
+              expr: >-
+                (sum by (namespace, statefulset) (kube_statefulset_replicas{cluster="talos-home"} > 0) - sum by (namespace, statefulset) (kube_statefulset_status_replicas_ready{cluster="talos-home"})) > 0
+              instant: true
+              range: false
+              intervalMs: 60000
+              maxDataPoints: 600
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange: {from: 0, to: 0}
+            model:
+              refId: B
+              datasource: {type: __expr__, uid: __expr__}
+              type: threshold
+              expression: A
+              conditions:
+                - type: query
+                  query: {params: [B]}
+                  reducer: {type: last, params: []}
+                  evaluator: {type: gt, params: [0]}
+                  operator: {type: and}
+      - uid: talos-pod-crashloop
+        title: "talos-home — Pod restarting repeatedly"
+        condition: B
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        isPaused: false
+        labels:
+          cluster: talos-home
+          severity: warning
+        annotations:
+          summary: "Pod {{ '{{ $labels.namespace }}' }}/{{ '{{ $labels.pod }}' }} restarted at least 3 times in 15 minutes."
+        data:
+          - refId: A
+            datasourceUid: control-victoriametrics
+            relativeTimeRange: {from: 900, to: 0}
+            model:
+              refId: A
+              datasource: {type: prometheus, uid: control-victoriametrics}
+              editorMode: code
+              expr: >-
+                (sum by (namespace, pod) (increase(kube_pod_container_status_restarts_total{cluster="talos-home"}[15m])) >= bool 3) > 0
+              instant: true
+              range: false
+              intervalMs: 60000
+              maxDataPoints: 600
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange: {from: 0, to: 0}
+            model:
+              refId: B
+              datasource: {type: __expr__, uid: __expr__}
+              type: threshold
+              expression: A
+              conditions:
+                - type: query
+                  query: {params: [B]}
+                  reducer: {type: last, params: []}
+                  evaluator: {type: gt, params: [0]}
+                  operator: {type: and}
+      - uid: talos-flux-not-ready
+        title: "talos-home — Flux resource not ready"
+        condition: B
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        isPaused: false
+        labels:
+          cluster: talos-home
+          severity: warning
+        annotations:
+          summary: "Flux {{ '{{ $labels.kind }}' }} {{ '{{ $labels.exported_namespace }}' }}/{{ '{{ $labels.name }}' }} has been Ready=False for 10m."
+        data:
+          - refId: A
+            datasourceUid: control-victoriametrics
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              datasource: {type: prometheus, uid: control-victoriametrics}
+              editorMode: code
+              expr: >-
+                flux_resource_info{cluster="talos-home",job="talos/flux-operator",ready=~"(?i)false",suspended!~"(?i)true"} > 0
+              instant: true
+              range: false
+              intervalMs: 60000
+              maxDataPoints: 600
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange: {from: 0, to: 0}
+            model:
+              refId: B
+              datasource: {type: __expr__, uid: __expr__}
+              type: threshold
+              expression: A
+              conditions:
+                - type: query
+                  query: {params: [B]}
+                  reducer: {type: last, params: []}
+                  evaluator: {type: gt, params: [0]}
+                  operator: {type: and}
+      - uid: talos-metrics-absent
+        title: "talos-home — Cluster metrics ingestion missing"
+        condition: B
+        for: 10m
+        noDataState: Alerting
+        execErrState: Error
+        isPaused: false
+        labels:
+          cluster: talos-home
+          severity: critical
+        annotations:
+          summary: "No live kube-state-metrics heartbeat received from talos-home for 10m."
+        data:
+          - refId: A
+            datasourceUid: control-victoriametrics
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              datasource: {type: prometheus, uid: control-victoriametrics}
+              editorMode: code
+              expr: >-
+                (max(up{cluster="talos-home",job="talos/kube-state-metrics"}) or vector(0)) < bool 1
+              instant: true
+              range: false
+              intervalMs: 60000
+              maxDataPoints: 600
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange: {from: 0, to: 0}
+            model:
+              refId: B
+              datasource: {type: __expr__, uid: __expr__}
+              type: threshold
+              expression: A
+              conditions:
+                - type: query
+                  query: {params: [B]}
+                  reducer: {type: last, params: []}
+                  evaluator: {type: gt, params: [0]}
+                  operator: {type: and}

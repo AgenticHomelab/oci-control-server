@@ -17,6 +17,15 @@
     mode: "0755"
   tags: [control_health_content]
 
+- name: Install metadata-only SMTP health notifier
+  ansible.builtin.copy:
+    src: notify-health
+    dest: /etc/oci-control-server/notify-health
+    owner: root
+    group: root
+    mode: "0755"
+  tags: [control_health_notifier]
+
 - name: Configure health probes
   ansible.builtin.template:
     src: health.json.j2
