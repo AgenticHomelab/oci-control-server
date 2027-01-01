@@ -6,7 +6,7 @@
     that:
       - inventory_hostname == 'control-01'
       - hermes_release_version is match('^v[0-9]+\\.[0-9]+\\.[0-9]+$')
-      - hermes_release_version == 'v1.0.7'
+      - hermes_release_version == 'v1.1.2'
     fail_msg: Only a reviewed vX.Y.Z Hermes release on control-01 is supported.
 
 - name: Read Hermes installation source
@@ -148,6 +148,12 @@
          hermes_legacy_patch_blobs.results[0].stdout == '33eab502109cf93d0397f73bf201fbfde44c688c' and
          hermes_legacy_patch_blobs.results[2].stdout == '18c1e8b16f6e038b8ccf69f61ddd5c137d9a1fa9' and
          hermes_cron_guard_patch_blobs.results[0].stdout == '45788855a6db2b91299a8ae62cbb6f2d2f587531' and
+         hermes_cron_guard_patch_blobs.results[1].stdout == '3bc0fcd0f9059b88d402329688baefe3452b4007') or
+        ((hermes_checkout_status.stdout_lines | length) == 5 and
+         hermes_before_sha.stdout | trim == 'd8778557d325ba4ad5c7da02ec9717c7e7b72e66' and
+         hermes_legacy_patch_blobs.results[0].stdout == '25c7802f100f29402043da955ba2307f1744f621' and
+         hermes_legacy_patch_blobs.results[2].stdout == '18c1e8b16f6e038b8ccf69f61ddd5c137d9a1fa9' and
+         hermes_cron_guard_patch_blobs.results[0].stdout == '45788855a6db2b91299a8ae62cbb6f2d2f587531' and
          hermes_cron_guard_patch_blobs.results[1].stdout == '3bc0fcd0f9059b88d402329688baefe3452b4007')
     fail_msg: >-
       The legacy Matrix customization differs from the reviewed source.
@@ -204,7 +210,7 @@
 - name: Require the reviewed upstream commit for either tag type
   ansible.builtin.assert:
     that:
-      - hermes_expected_sha == '364f6582025d4c9c85690e1030924699f175b02d'
+      - hermes_expected_sha == 'd8778557d325ba4ad5c7da02ec9717c7e7b72e66'
 
 - name: Resolve the target the installed Hermes updater would select
   become_user: hermes

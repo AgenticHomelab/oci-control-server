@@ -1,8 +1,8 @@
 diff --git a/plugins/platforms/matrix/adapter.py b/plugins/platforms/matrix/adapter.py
-index d39c86b..33eab50 100644
+index 42d788dc..25c7802f 100644
 --- a/plugins/platforms/matrix/adapter.py
 +++ b/plugins/platforms/matrix/adapter.py
-@@ -1056,7 +1056,12 @@ class MatrixAdapter(BasePlatformAdapter):
+@@ -1059,7 +1059,12 @@ class MatrixAdapter(BasePlatformAdapter):
                  logger.warning("Matrix: crypto pickle migration failed — E2EE may not work correctly")
              from plugins.platforms.matrix.adapter_crypto import _CryptoStateStore
              crypto_state = _CryptoStateStore(state_store, self._joined_rooms, client)
@@ -16,7 +16,7 @@ index d39c86b..33eab50 100644
              olm.share_keys_min_trust = TrustState.UNVERIFIED
              olm.send_keys_min_trust = TrustState.UNVERIFIED
              await olm.load()
-@@ -1231,6 +1236,12 @@ class MatrixAdapter(BasePlatformAdapter):
+@@ -1234,6 +1239,12 @@ class MatrixAdapter(BasePlatformAdapter):
          metadata: Optional[dict[str, Any]] = None) -> SendResult:
          if not content:
              return SendResult(success=True)
@@ -29,7 +29,7 @@ index d39c86b..33eab50 100644
          last_event_id = None
          for chunk in self.truncate_message(
                  self.format_message(content), self.max_message_length, len_fn=self.message_len_fn):
-@@ -2976,6 +2987,12 @@ class MatrixAdapter(BasePlatformAdapter):
+@@ -2973,6 +2984,12 @@ class MatrixAdapter(BasePlatformAdapter):
  async def _standalone_send(pconfig, chat_id, message, *, thread_id=None, media_files=None, force_document=False):
      """standalone_sender_fn: out-of-process delivery via the Client-Server API (cron without gateway)."""
      extra = getattr(pconfig, "extra", {}) or {}
