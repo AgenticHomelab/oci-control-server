@@ -1,11 +1,11 @@
 ---
 # Review/update this integration with EACH Hermes release. The patch is for
-# upstream v1.0.7 only; a different release must fail rather than guess.
+# upstream v1.1.2 only; a different release must fail rather than guess.
 - name: Require the reviewed Matrix overlay compatibility target
   ansible.builtin.assert:
     that:
-      - hermes_release_version == 'v1.0.7'
-    fail_msg: Rebase and test the Matrix overlay before updating Hermes beyond v1.0.7.
+      - hermes_release_version == 'v1.1.2'
+    fail_msg: Rebase and test the Matrix overlay before updating Hermes beyond v1.1.2.
 
 - name: Keep the reviewed Matrix patch separate from the upstream source
   become_user: hermes
@@ -17,8 +17,8 @@
 - name: Install the reviewed Matrix adapter patch
   become_user: hermes
   ansible.builtin.copy:
-    src: matrix/adapter-v1.0.7.patch
-    dest: /home/hermes/.hermes/matrix-overlay/adapter-v1.0.7.patch
+    src: matrix/adapter-v1.1.2.patch
+    dest: /home/hermes/.hermes/matrix-overlay/adapter-v1.1.2.patch
     mode: "0600"
 
 - name: Check whether the reviewed Matrix adapter patch is already applied
@@ -31,7 +31,7 @@
       - apply
       - --reverse
       - --check
-      - /home/hermes/.hermes/matrix-overlay/adapter-v1.0.7.patch
+      - /home/hermes/.hermes/matrix-overlay/adapter-v1.1.2.patch
   register: hermes_matrix_patch_present
   failed_when: false
   changed_when: false
@@ -51,7 +51,7 @@
   changed_when: false
   check_mode: false
 
-- name: Restore upstream v1.0.7 adapter when upgrading from the prior reviewed v1.0.7 overlay
+- name: Restore upstream v1.1.2 adapter when upgrading from the prior reviewed v1.1.2 overlay
   become_user: hermes
   ansible.builtin.command:
     argv:
@@ -76,7 +76,7 @@
       - /home/hermes/.hermes/hermes-agent
       - apply
       - --check
-      - /home/hermes/.hermes/matrix-overlay/adapter-v1.0.7.patch
+      - /home/hermes/.hermes/matrix-overlay/adapter-v1.1.2.patch
   when:
     - hermes_matrix_patch_present.rc != 0
     - not (ansible_check_mode and hermes_matrix_current_adapter_blob.stdout | trim == '97f6fa7272598b4028bcaa9f943504ee91d14297')
@@ -123,7 +123,7 @@
       - -C
       - /home/hermes/.hermes/hermes-agent
       - apply
-      - /home/hermes/.hermes/matrix-overlay/adapter-v1.0.7.patch
+      - /home/hermes/.hermes/matrix-overlay/adapter-v1.1.2.patch
   when:
     - not ansible_check_mode
     - hermes_matrix_patch_present.rc != 0

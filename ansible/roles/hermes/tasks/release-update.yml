@@ -6,7 +6,7 @@
     that:
       - inventory_hostname == 'control-01'
       - hermes_release_version is match('^v[0-9]+\\.[0-9]+\\.[0-9]+$')
-      - hermes_release_version == 'v1.0.7'
+      - hermes_release_version == 'v1.1.2'
     fail_msg: Only a reviewed vX.Y.Z Hermes release on control-01 is supported.
 
 - name: Read Hermes installation source
@@ -204,7 +204,7 @@
 - name: Require the reviewed upstream commit for either tag type
   ansible.builtin.assert:
     that:
-      - hermes_expected_sha == '364f6582025d4c9c85690e1030924699f175b02d'
+      - hermes_expected_sha == 'd8778557d325ba4ad5c7da02ec9717c7e7b72e66'
 
 - name: Resolve the target the installed Hermes updater would select
   become_user: hermes

@@ -487,7 +487,7 @@ def test_matrix_e2ee_source_overlay_is_reviewed_and_kept_out_of_normal_updates()
     assert "test_late_device_receives_current_index_without_history" in regressions.read_text()
     assert "test_rejects_oversized_cron_dump" in cron_guard_tests.read_text()
 
-    patch = (files / "adapter-v1.0.7.patch").read_text()
+    patch = (files / "adapter-v1.1.2.patch").read_text()
     assert "from plugins.platforms.matrix.adapter_crypto import _CryptoStateStore" in patch
     assert "+                olm = DirectKeyDeliveryMachine" in patch
     assert "-            olm = OlmMachine" in patch

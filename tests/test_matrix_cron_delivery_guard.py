@@ -116,7 +116,7 @@ def test_guard_rejects_non_string_payload_and_mutated_config_copy():
 
 
 def test_adapter_patch_hooks_both_live_and_standalone_send():
-    patch = (MATRIX_DIR / "adapter-v1.0.7.patch").read_text()
+    patch = (MATRIX_DIR / "adapter-v1.1.2.patch").read_text()
     assert "+        if self.config.extra.get(\"cron_delivery_guard\") is not None:" in patch
     assert "+            guard_error = guard_outbound_matrix_message(chat_id, content, self.config.extra)" in patch
     assert "+                return SendResult(success=False, error=guard_error)" in patch
