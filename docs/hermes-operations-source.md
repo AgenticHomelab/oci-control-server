@@ -75,8 +75,6 @@ scripts to existing native jobs separately via `hermes cron edit --script`.
 
 - `hermes-operational-access.yml`: existing scoped native administrator
   configuration and approved operational skills.
-- `hermes-omni-key-renewal.yml`: staged native Omni key renewal helper/timer.
-  This is not authorization to activate or change any Omni identity.
 - `hermes-truenas-opentofu.yml`: approved ARM64 OpenTofu tool and protected
   workspace preparation; no plan/apply or credential discovery.
 - `hermes-flux-mcp.yml`: pinned official ARM64 Flux MCP over local stdio,

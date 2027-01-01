@@ -301,19 +301,19 @@
         {
           "tool": "detect-secrets",
           "rule": "Hex High Entropy String",
-          "line": 619
+          "line": 605
         },
         {
           "tool": "detect-secrets",
           "rule": "Hex High Entropy String",
-          "line": 623
+          "line": 609
         }
       ],
       "git_blob_prefix_segments": [
-        "8442",
-        "bf6c",
-        "0317",
-        "3414"
+        "28b6",
+        "f725",
+        "a22a",
+        "9f3c"
       ]
     },
     "docs/talos-secrets-bootstrap.md": {

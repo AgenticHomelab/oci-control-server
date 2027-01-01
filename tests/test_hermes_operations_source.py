@@ -11,7 +11,6 @@ ROLE = ANSIBLE / "roles/hermes"
 
 PLAYBOOKS = {
     "hermes-fleet-health.yml": {"fleet-health"},
-    "hermes-omni-key-renewal.yml": {"omni-key-renewal"},
     "hermes-operational-access.yml": {"operational-access"},
     "hermes-truenas-opentofu.yml": {"truenas-opentofu", "truenas-opentofu-selector"},
     "hermes-flux-mcp.yml": {"flux-mcp"},
@@ -314,7 +313,6 @@ def test_private_assets_remain_outside_public_repository():
     protected = (
         "fleet-health.yml",
         "operational-access.yml",
-        "omni-key-renewal.yml",
     )
     for name in protected:
         tasks = (ROLE / "tasks" / name).read_text()
@@ -332,15 +330,6 @@ def test_private_assets_remain_outside_public_repository():
         assert not (ROLE / path).exists(), path
 
 
-def test_omni_renewal_env_path_is_supplied_from_private_inputs():
-    task = (ROLE / "tasks/omni-key-renewal.yml").read_text()
-    service = (ROLE / "templates/hermes-omni-key-renewal.service.j2").read_text()
-    assert "hermes_omni_credential_file is defined" in task
-    assert "{{ hermes_omni_credential_file }}" in task
-    assert "{{ hermes_omni_credential_file }}" in service
-    assert "omni.env" not in service
-
-
 def test_sudoers_policy_is_private_and_validated_before_installation():
     tasks = (ROLE / "tasks/operational-access.yml").read_text()
     assert "sudoers/hermes-admin" in tasks
@@ -348,13 +337,10 @@ def test_sudoers_policy_is_private_and_validated_before_installation():
     assert "NOPASSWD" not in tasks
 
 
-def test_native_dispatch_and_key_renewal_remain_opt_in():
+def test_native_dispatch_remains_opt_in():
     dispatch = (ROLE / "tasks/renovate-nightly-dispatch.yml").read_text()
-    renewal = (ROLE / "tasks/omni-key-renewal.yml").read_text()
     assert "talos_renovate_dispatch_reviewed" in dispatch
     assert "talos_renovate_dispatch_enabled" in dispatch
-    assert "hermes_omni_key_renewal_reviewed" in renewal
-    assert "hermes_omni_key_renewal_enable" in renewal
     assert "AgenticHomelab/talos-cluster" in (
         ROLE / "files/talos-renovate-dispatch.service"
     ).read_text()
